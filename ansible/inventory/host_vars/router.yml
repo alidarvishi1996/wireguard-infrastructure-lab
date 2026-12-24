@@ -1,0 +1,25 @@
+network_interfaces:
+  - name: ens6
+    network: wglab-home
+    addresses: [10.250.10.1/24]
+    dhcp4: false
+    dhcp6: false
+  - name: ens7
+    network: wglab-wan
+    addresses: [10.250.20.20/24]
+    dhcp4: false
+    dhcp6: false
+
+nat_enabled: true
+nat_source: "{{ lab_home }}"
+nat_destination: "{{ lab_wan }}"
+nat_interface: ens7
+nat_table: lab_nat
+
+probe_targets:
+  - ip: 10.250.10.10
+    dev: ens6
+  - ip: 10.250.10.20
+    dev: ens6
+  - ip: 10.250.20.10
+    dev: ens7
