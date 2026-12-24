@@ -1,0 +1,15 @@
+- name: Install native nftables without starting the default ruleset
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    cache_valid_time: 3600
+    policy_rc_d: 101
+
+- name: Check whether nft is available during dry run
+  ansible.builtin.stat:
+    path: /usr/sbin/nft
+  register: nft_binary
+
+- name: Configure NAT when the package is available
+  ansible.builtin.include_tasks: configure.yml
+  when: nft_binary.stat.exists or not ansible_check_mode

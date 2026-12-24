@@ -1,0 +1,19 @@
+- name: Persist and activate forwarding only on the router
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    sysctl_file: /etc/sysctl.d/99-lab-router.conf
+    sysctl_set: true
+    reload: false
+  when: inventory_hostname == 'router'
+
+- name: Read forwarding state
+  ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+  changed_when: false
+  check_mode: false
+  register: forwarding
+
+- name: Reject unexpected forwarding
+  ansible.builtin.assert:
+    that: forwarding.stdout == ('1' if inventory_hostname == 'router' else '0')
+  when: not ansible_check_mode or inventory_hostname != 'router'

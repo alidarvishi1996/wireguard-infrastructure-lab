@@ -1,0 +1,109 @@
+- name: Inspect current state
+  ansible.builtin.include_tasks: inspect.yml
+
+- name: Prepare migration of the known manual rule
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'migrate.py') }}", "{{ nat_table }}"]
+    stdin: "{{ nat_config }}"
+  register: boot_config
+  changed_when: false
+  check_mode: false
+
+- name: Check the isolated transaction without applying it
+  ansible.builtin.command:
+    cmd: nft -c -f -
+    stdin: "{{ nat_config }}"
+  changed_when: false
+  check_mode: false
+
+- name: Create the guest include directory
+  ansible.builtin.file:
+    path: /etc/nftables.d
+    state: directory
+    mode: '0755'
+  register: nft_dir
+
+- name: Save and apply the scoped transaction
+  block:
+    - name: Persist the validated table
+      ansible.builtin.copy:
+        content: "{{ nat_config }}"
+        dest: /etc/nftables.d/lab.nft
+        mode: '0600'
+        owner: root
+        group: root
+        backup: true
+        validate: /usr/sbin/nft -c -f %s
+      register: include_write
+      when: not (ansible_check_mode and nft_dir.changed)
+
+    - name: Validate boot configuration with the new include before replacement
+      ansible.builtin.copy:
+        content: "{{ boot_config.stdout }}\n"
+        dest: /etc/nftables.conf
+        backup: true
+        validate: /usr/sbin/nft -c -f %s
+      register: boot_write
+
+    - name: Atomically reconcile only the lab table
+      ansible.builtin.command: nft -f /etc/nftables.d/lab.nft
+      when: not nat_matches
+      changed_when: true
+  rescue:
+    - name: Restore previous files when validation or transaction fails
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ item.backup_file }}"
+        dest: "{{ item.dest }}"
+        mode: preserve
+      loop: "{{ [boot_write | default({}), include_write | default({})] }}"
+      when: item.backup_file is defined
+
+    - name: Remove a newly created include after failure
+      ansible.builtin.file:
+        path: /etc/nftables.d/lab.nft
+        state: absent
+      when: include_write is changed and include_write.backup_file is not defined
+
+    - name: Report rejected NAT update
+      ansible.builtin.fail:
+        msg: Inspect the nft validation error and guest backups.
+
+- name: Enable the normal boot service without reload or restart
+  ansible.builtin.systemd_service:
+    name: nftables
+    enabled: true
+  register: nft_service
+
+- name: Mark already loaded rules active without replaying the global boot file
+  when: nft_service.status.ActiveState != 'active' and not ansible_check_mode
+  block:
+    - name: Prepare transient unit directory
+      ansible.builtin.file:
+        path: /run/systemd/system/nftables.service.d
+        state: directory
+        mode: '0755'
+
+    - name: Bypass global ExecStart for this activation only
+      ansible.builtin.copy:
+        dest: /run/systemd/system/nftables.service.d/99-lab.conf
+        mode: '0644'
+        content: |
+          [Service]
+          ExecStart=
+          ExecStart=/usr/bin/true
+
+    - name: Start without touching other runtime tables
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+        name: nftables
+        state: started
+  always:
+    - name: Remove temporary override
+      ansible.builtin.file:
+        path: /run/systemd/system/nftables.service.d/99-lab.conf
+        state: absent
+
+    - name: Restore standard unit definition
+      ansible.builtin.systemd_service:
+        daemon_reload: true

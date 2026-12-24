@@ -1,0 +1,12 @@
+network:
+  version: 2
+  ethernets:
+{% for nic in network_interfaces %}
+    {{ nic.name }}:
+      dhcp4: {{ nic.dhcp4 | default(false) | lower }}
+      dhcp6: {{ nic.dhcp6 | default(false) | lower }}
+      addresses: {{ nic.addresses | to_json }}
+{% if nic.routes | default([]) %}
+      routes: {{ nic.routes | to_json }}
+{% endif %}
+{% endfor %}

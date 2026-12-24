@@ -1,0 +1,161 @@
+- name: Validate identities and SSH
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Verify the running topology
+  hosts: lab
+  any_errors_fatal: true
+  gather_facts: false
+  become: true
+  check_mode: false
+  tasks:
+    - name: Read current IPv4 addresses
+      ansible.builtin.command: ip -4 -o addr show dev {{ item.0.name }}
+      loop: "{{ network_interfaces | subelements('addresses') }}"
+      changed_when: false
+      register: addresses
+
+    - name: Confirm every expected address and prefix
+      ansible.builtin.assert:
+        that: item.item.1 in item.stdout.split()
+      loop: "{{ addresses.results }}"
+      loop_control:
+        label: "{{ item.item.1 }}"
+
+    - name: Inspect forwarding
+      ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+      changed_when: false
+      register: forward_state
+
+    - name: Check forwarding policy
+      ansible.builtin.assert:
+        that: forward_state.stdout == ('1' if inventory_hostname == 'router' else '0')
+
+    - name: Read all IPv4 routing tables
+      ansible.builtin.command: ip -4 -j route show table all
+      changed_when: false
+      register: routes
+
+    - name: Confirm client static route and absence of gateway return route
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname != 'gateway' or lab_home not in destinations
+          - inventory_hostname not in groups.clients or client_routes | length == 1
+      vars:
+        destinations: "{{ routes.stdout | from_json | selectattr('dst', 'defined') | map(attribute='dst') | list }}"
+        client_routes: "{{ routes.stdout | from_json | selectattr('dst', 'defined')
+          | selectattr('dst', 'equalto', lab_wan) | selectattr('gateway', 'defined')
+          | selectattr('gateway', 'equalto', router_lan) | selectattr('dev', 'equalto', 'ens6') | list }}"
+
+    - name: Ask the kernel which path each probe will use
+      ansible.builtin.command: ip -4 -j route get {{ item.ip }}
+      loop: "{{ probe_targets }}"
+      register: paths
+      changed_when: false
+
+    - name: Require intended interface and next hop
+      ansible.builtin.assert:
+        that:
+          - route.dev == item.item.dev
+          - route.gateway | default('') == item.item.via | default('')
+      vars:
+        route: "{{ (item.stdout | from_json) | first }}"
+      loop: "{{ paths.results }}"
+      loop_control:
+        label: "{{ item.item.ip }}"
+
+    - name: Detect unexpected source NAT outside the router
+      when: inventory_hostname != 'router'
+      block:
+        - name: Check for the native firewall tool
+          ansible.builtin.stat:
+            path: /usr/sbin/nft
+          register: nft_available
+
+        - name: Inspect native rules when available
+          ansible.builtin.command: nft -j list ruleset
+          register: other_rules
+          changed_when: false
+          when: nft_available.stat.exists
+
+        - name: Reject unexpected source translation
+          ansible.builtin.assert:
+            that:
+              - >-
+                '"masquerade":' not in other_rules.stdout
+              - >-
+                '"snat":' not in other_rules.stdout
+          when: nft_available.stat.exists
+
+    - name: Verify router NAT
+      when: inventory_hostname == 'router'
+      block:
+        - name: Inspect router service
+          ansible.builtin.command: systemctl {{ item }} nftables.service
+          loop: [is-enabled, is-active]
+          register: service_checks
+          changed_when: false
+
+        - name: Read lab NAT transaction
+          ansible.builtin.include_role:
+            name: nftables
+            tasks_from: inspect
+
+        - name: Assert service and complete masquerade rule
+          ansible.builtin.assert:
+            that:
+              - service_checks.results[0].stdout == 'enabled'
+              - service_checks.results[1].stdout == 'active'
+              - nat_matches
+
+    - name: Ping peers on the intended lab links
+      ansible.builtin.command: ping -I {{ item.dev }} -c 2 -W 2 {{ item.ip }}
+      loop: "{{ probe_targets }}"
+      changed_when: false
+
+    - name: Observe two distinct ICMP payload sizes at the gateway
+      ansible.builtin.command: >-
+        timeout 25 tcpdump -p -nn -l -i ens6 -c 2
+        icmp and icmp[0] = 8 and src host {{ router_wan }} and dst host {{ gateway_wan }}
+        and (ip[2:2] = 125 or ip[2:2] = 126)
+      async: 30
+      poll: 0
+      register: capture
+      changed_when: false
+      when: inventory_hostname == 'gateway'
+
+    - name: Allow capture to attach
+      ansible.builtin.pause:
+        seconds: 2
+
+    - name: Send one uniquely sized request from each client
+      ansible.builtin.command: >-
+        ping -I ens6 -c 1 -W 3 -s {{ 97 if inventory_hostname == 'client-admin' else 98 }} {{ gateway_wan }}
+      when: inventory_hostname in groups.clients
+      changed_when: false
+
+    - name: Collect gateway observation
+      ansible.builtin.async_status:
+        jid: "{{ capture.ansible_job_id }}"
+      register: observed
+      until: observed.finished
+      retries: 15
+      delay: 2
+      changed_when: false
+      when: inventory_hostname == 'gateway'
+
+    - name: Confirm both translated requests (payload plus eight ICMP bytes)
+      ansible.builtin.assert:
+        that:
+          - "'length 105' in observed.stdout"
+          - "'length 106' in observed.stdout"
+      when: inventory_hostname == 'gateway'
+
+    - name: Confirm management SSH still works
+      ansible.builtin.ping:
+      become: false
+      changed_when: false
+
+    - name: Report verified peers
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} passed SSH, addresses, forwarding and paths to
+          {{ probe_targets | map(attribute='ip') | join(', ') }}. Both client probes passed SNAT."

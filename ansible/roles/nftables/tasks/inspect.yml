@@ -1,0 +1,22 @@
+- name: Render the desired NAT transaction
+  ansible.builtin.set_fact:
+    nat_config: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/lab.nft.j2') }}"
+
+- name: Inspect tables without modifying counters
+  ansible.builtin.command: nft list tables
+  changed_when: false
+  check_mode: false
+  register: tables
+
+- name: Read the stateless NAT rules
+  ansible.builtin.command: nft -s list table ip {{ nat_table }}
+  changed_when: false
+  check_mode: false
+  register: live_nat
+  when: "('table ip ' ~ nat_table) in tables.stdout_lines"
+
+- name: Compare the complete table without whitespace or packet counts
+  ansible.builtin.set_fact:
+    nat_matches: >-
+      {{ live_nat.stdout | default('') | split(None) | join(' ') ==
+         nat_config.splitlines()[1:] | join(' ') | split(None) | join(' ') }}

@@ -1,0 +1,6 @@
+- name: Activate lab network
+  ansible.builtin.include_tasks:
+    apply:
+      tags: [always]
+    file: "{{ role_path }}/tasks/apply.yml"
+  when: not ansible_check_mode

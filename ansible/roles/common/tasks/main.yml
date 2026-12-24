@@ -1,0 +1,22 @@
+- name: Check guest sudo diagnostics
+  ansible.builtin.command: sudo -n -l
+  register: sudo_check
+  changed_when: false
+  check_mode: false
+
+- name: Remove only the unsupported Vagrant default
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers.d/99-vagrant
+    regexp: '^\s*Defaults:vagrant\s+!requiretty\s*(#.*)?$'
+    state: absent
+    validate: /usr/sbin/visudo -cf %s
+    backup: true
+  when: "'unknown setting' in sudo_check.stderr and 'requiretty' in sudo_check.stderr"
+
+- name: Install diagnostic tools
+  ansible.builtin.apt:
+    name: "{{ tools + (['conntrack'] if inventory_hostname == 'router' else []) }}"
+    state: present
+    cache_valid_time: 3600
+  vars:
+    tools: [iproute2, iputils-ping, tcpdump, dnsutils, curl, vim, ethtool]

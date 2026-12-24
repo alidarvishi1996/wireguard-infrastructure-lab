@@ -1,0 +1,73 @@
+- name: Validate the entire lab before allowing changes
+  hosts: lab
+  gather_facts: false
+  any_errors_fatal: true
+  tags: [always]
+  tasks:
+    - name: Require all four SSH aliases and reject address collisions
+      ansible.builtin.assert:
+        that:
+          - groups.all | sort == lab_hosts | sort
+          - ansible_play_hosts_all | sort == lab_hosts | sort
+          - groups.routers == ['router'] and groups.gateways == ['gateway']
+          - groups.clients | sort == ['client-admin', 'client-dev']
+          - ansible_connection == 'ssh'
+          - ansible_host | default(inventory_hostname) == inventory_hostname
+          - inventory_hostname in lab_hosts
+          - addresses | unique | length == addresses | length
+          - network_interfaces | map(attribute='name') | list == expected_names
+          - network_interfaces | map(attribute='network') | list == expected_networks[inventory_hostname]
+          - nat_enabled == (inventory_hostname == 'router')
+        fail_msg: Check inventory, SSH transport, duplicate IPs and interface layout. Do not limit the lab.
+      vars:
+        addresses: "{{ lab_hosts | map('extract', hostvars, 'network_interfaces') | flatten
+          | map(attribute='addresses') | flatten | map('split', '/') | map('first') | list }}"
+        expected_names: "{{ ['ens6', 'ens7', 'ens8'][:network_interfaces | length] }}"
+        expected_networks:
+          client-admin: [wglab-home]
+          client-dev: [wglab-home]
+          router: [wglab-home, wglab-wan]
+          gateway: [wglab-wan, wglab-private1, wglab-private2]
+
+    - name: Read MACs from the project domain via the controller
+      ansible.builtin.set_fact:
+        domain_macs: "{{ lookup('ansible.builtin.pipe', 'python3 ' ~
+          ((playbook_dir ~ '/../scripts/domain.py') | quote) ~ ' ' ~ (inventory_hostname | quote)) | from_json }}"
+
+    - name: Collect guest facts over SSH without privilege escalation
+      ansible.builtin.setup:
+
+    - name: Confirm VM identity and management path
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.hostname == inventory_hostname
+          - ansible_facts.distribution == 'Ubuntu' and ansible_facts.distribution_version == '26.04'
+          - ansible_facts.virtualization_role == 'guest'
+          - ansible_facts.default_ipv4.interface == 'ens5'
+          - ansible_facts.ens5.macaddress == domain_macs['vagrant-libvirt']
+          - ansible_facts.ens5.ipv4.address is match('^192[.]168[.]121[.]')
+          - domain_macs | length == network_interfaces | length + 1
+        fail_msg: Check the box, hostname, SSH config and management NIC.
+
+    - name: Match each guest device to its Libvirt network and forbid default routes
+      ansible.builtin.assert:
+        that:
+          - item.name in ansible_facts.interfaces
+          - ansible_facts[item.name].macaddress == domain_macs[item.network]
+          - item.addresses | length > 0
+          - item.routes | default([]) | map(attribute='to') | difference([lab_wan]) | length == 0
+          - inventory_hostname in groups.clients or not (item.routes | default([]))
+        fail_msg: Inspect virsh domiflist and guest ip link before proceeding.
+      loop: "{{ network_interfaces }}"
+
+    - name: Validate router table ownership and link selection
+      ansible.builtin.assert:
+        that:
+          - nat_table == 'lab_nat'
+          - nat_interface == 'ens7'
+          - nat_source == lab_home and nat_destination == lab_wan
+      when: inventory_hostname == 'router'
+
+    - name: Record successful validation for this run
+      ansible.builtin.set_fact:
+        lab_validated: true

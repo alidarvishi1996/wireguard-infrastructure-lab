@@ -1,0 +1,7 @@
+destroy table ip {{ nat_table }}
+table ip {{ nat_table }} {
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        ip saddr {{ nat_source }} ip daddr {{ nat_destination }} oifname "{{ nat_interface }}" counter masquerade
+    }
+}

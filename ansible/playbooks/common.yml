@@ -1,0 +1,4 @@
+- name: Run guarded common phase
+  ansible.builtin.import_playbook: site.yml
+  vars:
+    phase: common

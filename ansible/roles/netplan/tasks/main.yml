@@ -1,0 +1,31 @@
+- name: Render guest configuration
+  ansible.builtin.set_fact:
+    lab_yaml: "{{ lookup('ansible.builtin.template', '60-lab.yaml.j2') }}"
+    lab_devices: "{{ network_interfaces | map(attribute='name') | list }}"
+
+- name: Verify the document contains only lab devices
+  ansible.builtin.assert:
+    that:
+      - (lab_yaml | from_yaml).network.ethernets.keys() | list == lab_devices
+      - "'ens5' not in lab_devices"
+
+- name: Validate merged Netplan in a disposable guest root
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'network.py') }}", validate]
+    stdin: "{{ lab_yaml }}"
+  check_mode: false
+  changed_when: false
+
+- name: Write validated lab configuration
+  ansible.builtin.copy:
+    content: "{{ lab_yaml }}"
+    dest: /etc/netplan/60-lab.yaml
+    owner: root
+    group: root
+    mode: '0600'
+    backup: true
+  register: lab_write
+  notify: Activate lab network
+
+- name: Finish activation before any further changes
+  ansible.builtin.meta: flush_handlers

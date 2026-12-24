@@ -1,0 +1,4 @@
+- name: Run guarded network phase
+  ansible.builtin.import_playbook: site.yml
+  vars:
+    phase: network

@@ -1,0 +1,24 @@
+- name: Check identity and topology
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Configure validated guests
+  hosts: lab
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+      when: lab_validated | default(false) and phase | default('all') in ['common', 'all']
+    - role: netplan
+      tags: [network]
+      when: lab_validated | default(false) and phase | default('all') in ['network', 'all']
+    - role: ip_forwarding
+      tags: [router, forwarding]
+      when: lab_validated | default(false) and phase | default('all') in ['router', 'all']
+    - role: nftables
+      tags: [router, nftables]
+      when:
+        - lab_validated | default(false)
+        - phase | default('all') in ['router', 'all']
+        - inventory_hostname == 'router' and nat_enabled
