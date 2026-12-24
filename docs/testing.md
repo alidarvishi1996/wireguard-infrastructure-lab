@@ -69,3 +69,5 @@ An empty diff indicates agreement for the data collected. Review lease and route
 ## Tunnel acceptance
 
 Full verification follows the WAN tests with the [WireGuard checks](wireguard.md#verification-and-persistence). Use `make wireguard-verify` from the repository root for the tunnel alone. Both paths require the complete four-host identity check.
+
+The WAN test assigns consecutive payload sizes from 97 bytes by sorted client name. The tunnel test also observes each authorized source address at its destination. See [manual persistence tests](wireguard-multiple-peers.md#persistence-tests).

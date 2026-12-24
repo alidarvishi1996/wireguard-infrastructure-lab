@@ -1,6 +1,10 @@
 # WireGuard Infrastructure Lab
 
-Build and verify a routed IPv4 network on four Ubuntu guests. Two clients share a home network, a router translates their source addresses, and a gateway receives traffic on a simulated WAN. Phase two connects client-admin to the gateway through a narrow WireGuard tunnel. See the [WireGuard guide](docs/wireguard.md) for migration, validation and recovery.
+Build and verify a routed IPv4 network on four Ubuntu guests. Two clients share a home network, a router translates their source addresses, and a gateway receives traffic on a simulated WAN. Both clients connect to the gateway and can exchange routed traffic over WireGuard. See [Multi-peer deployment](docs/wireguard-multiple-peers.md) for admission, forwarding policy and revocation. See the [WireGuard guide](docs/wireguard.md) for migration, validation and recovery.
+
+## Quick start
+
+With prerequisites installed, run `make deploy` in the repository root to start the inventory hosts, configure them and verify the lab. For an existing manual installation, first review the [adoption and removal rules](docs/wireguard-multiple-peers.md). Run `make test` for offline tests with Python 3, PyYAML and Jinja2.
 
 ## Start with a running lab
 
@@ -53,7 +57,7 @@ For a guided first deployment, use these four playbooks in place of the first fu
 | `ansible-playbook playbooks/common.yml` | Install [diagnostic tools](ansible/roles/common/README.md) and handle guest sudo compatibility |
 | `ansible-playbook playbooks/network.yml` | Stage and activate [Netplan](ansible/roles/netplan/README.md) addresses and routes |
 | `ansible-playbook playbooks/router.yml` | Configure [forwarding](ansible/roles/ip_forwarding/README.md) and [source NAT](ansible/roles/nftables/README.md), and check forwarding on the other guests |
-| `ansible-playbook playbooks/wireguard.yml` | Configure and test WireGuard on gateway and client-admin |
+| `ansible-playbook playbooks/wireguard.yml` | Configure and test WireGuard on the gateway and enabled clients |
 
 Follow with `verify.yml` and a full `site.yml` run. To select a role, use a tag such as `ansible-playbook playbooks/site.yml --tags network`. Available tags are `common`, `network`, `forwarding`, `nftables`, `router`, and `wireguard`. The router tag selects both router roles. Keep all four hosts in scope and retain the `always` checks.
 
@@ -123,8 +127,8 @@ sequenceDiagram
 
 Read [Architecture](docs/architecture.md) for identity checks and expansion, [Networking](docs/networking.md) for the packet walkthrough, [Testing](docs/testing.md) for reproducible checks, and [Troubleshooting](docs/troubleshooting.md) for recovery procedures.
 
-## Phase two on an existing lab
+## WireGuard on an existing lab
 
 From the repository root, run `make wireguard-check`, then `make wireguard` and `make wireguard-verify`. Each target refreshes the generated SSH aliases. Review the [key adoption rules](docs/wireguard.md#identity-and-adoption) before the first deployment.
 
-Use `make base` for the original infrastructure and `make configure` for both phases. Run `make verify` for the complete test suite. For base verification alone run `cd ansible && ansible-playbook playbooks/verify.yml --skip-tags wireguard`. The full workflow requires all four running guests, including the two without WireGuard.
+Use `make base` for the original infrastructure and `make configure` for the entire lab. Run `make verify` for the complete test suite. For base verification alone run `cd ansible && ansible-playbook playbooks/verify.yml --skip-tags wireguard`. The full workflow requires all four running guests, including the NAT router.

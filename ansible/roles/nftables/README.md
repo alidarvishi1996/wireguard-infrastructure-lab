@@ -11,3 +11,5 @@ The [router inventory](../../inventory/host_vars/router.yml) defines `nat_enable
 The role replaces a recognized manual definition in `/etc/nftables.conf` with an include of `/etc/nftables.d/lab.nft`. It validates the transaction with `nft -c` and compares the live table without packet counts. Only a mismatch triggers replacement of the lab table.
 
 The service is enabled at boot. An inactive unit uses a temporary startup override to avoid replaying the global configuration during activation. The role never restarts the service. See [NAT recovery](../../../docs/troubleshooting.md#diagnose-forwarding-and-nat) before changing service state.
+
+The gateway uses separate vpn tasks and owns the IPv4 lab_vpn forward table. The VPN startup unit loads this transaction independently of the router NAT configuration. See [forwarding policy](../../../docs/wireguard-multiple-peers.md).

@@ -10,7 +10,7 @@ Vagrant creates the guests and attaches their virtual NICs. The four lab network
 | wglab-private1 | 10.250.40.0/24 | Gateway only |
 | wglab-private2 | 10.250.50.0/24 | Gateway only |
 
-Management DHCP supplies the default gateway at `192.168.121.1`. SSH and package downloads use that path. The simulated WAN is internal. Only the router forwards packets. The gateway terminates traffic and holds two private addresses for future use. WireGuard uses `10.250.30.0/24` between client-admin and gateway. The [tunnel design](wireguard.md) keeps the WAN endpoint reachable through the home router.
+Management DHCP supplies the default gateway at `192.168.121.1`. SSH and package downloads use that path. The simulated WAN is internal. The router handles outer NAT. The gateway forwards only approved IPv4 pairs between its WireGuard peers. WireGuard uses `10.250.30.0/24` for the gateway and enabled clients. The [tunnel design](wireguard.md) keeps the WAN endpoint reachable through the home router.
 
 ## From inventory alias to guest NIC
 
@@ -22,4 +22,4 @@ Management DHCP supplies the default gateway at `192.168.121.1`. SSH and package
 
 ## Extending the lab
 
-Reserve a unique address and document the intended traffic path. Update the Vagrant definition, SSH helper target list, inventory groups, `lab_hosts`, per-host variables, and preflight topology checks together. Review all group-specific assertions in verification and add positive and negative route tests. Recheck the guest MAC mappings after provisioning. Keep future hosts out of the active inventory until these checks cover them.
+The clients group controls home VM selection. WireGuard membership is separate. Follow the [onboarding guide](wireguard-multiple-peers.md) to add a peer without editing guest keys or scripts.

@@ -1,11 +1,12 @@
 # WireGuard over a simulated home NAT
 
-The tunnel terminates on the gateway. It grants no route to either private network. The home router forwards the outer packets and applies its existing masquerade rule. Both tunnel endpoints keep IPv4 forwarding disabled. Management DHCP, DNS and default routes stay unchanged.
+The tunnel terminates on the gateway. It grants no route to either private network. The home router forwards the outer packets and applies its existing masquerade rule. Clients have forwarding disabled. The gateway routes approved pairs according to the [multi-peer policy](wireguard-multiple-peers.md). Management DHCP, DNS and default routes stay unchanged.
 
 | Guest | Interface | Tunnel address | Peer AllowedIPs | UDP behavior |
 | --- | --- | --- | --- | --- |
-| gateway | wg0 | 10.250.30.1/24 | 10.250.30.6/32 | Listen on 41194 and learn the return endpoint |
-| client-admin | wg0 | 10.250.30.6/32 | 10.250.30.1/32 | Dynamic source port, endpoint 10.250.20.10:41194, keepalive 25 s |
+| gateway | wg0 | 10.250.30.1/24 | One /32 per client | Listen on 41194 and learn the return endpoint |
+| client-admin | wg0 | 10.250.30.6/32 | 10.250.30.1/32, 10.250.30.100/32 | Dynamic source port, endpoint 10.250.20.10:41194, keepalive 25 s |
+| client-dev | wg0 | 10.250.30.100/32 | 10.250.30.1/32, 10.250.30.6/32 | Dynamic source port, same WAN endpoint, keepalive 25 s |
 
 ```mermaid
 flowchart LR
@@ -50,7 +51,7 @@ The role installs wireguard-tools on both tunnel peers. The guest helper locks t
 
 An empty key, an orphaned public key, conflicting identities, symlinks, unsupported extra directives or a live interface without clear systemd ownership stop adoption. Existing files are never silently rotated. Do not delete keys to clear an error.
 
-Ansible gathers only public identities and change flags. All peers finish key preparation before any configuration is built. Both candidate plans must succeed before the gateway is applied. The client follows in a separate task. An unavailable peer or a partial inventory stops the run. Avoid limits, serial batches, skipped preflight, and task-level restarts. Use the complete wireguard tag for selective deployment.
+Ansible gathers only public identities and change flags. All peers finish key preparation before any configuration is built. All candidate plans must succeed before the gateway is applied. The client follows in a separate task. An unavailable peer or a partial inventory stops the run. Avoid limits, serial batches, skipped preflight, and task-level restarts. Use the complete wireguard tag for selective deployment.
 
 Recreating a guest without persistent state creates a new identity. Refresh SSH and run the complete workflow so the surviving peer receives its replacement public key. Ordinary reruns and guest reboots retain keys.
 
@@ -58,7 +59,7 @@ Recreating a guest without persistent state creates a new identity. Refresh SSH 
 
 The guest strips wg-quick directives and passes the resulting configuration to wg setconf on a disposable device in a temporary network namespace. The guest needs util-linux unshare, iproute2 and kernel WireGuard support. The module may load on demand. A planning check uses transient resources only during a real deployment.
 
-wg manages WireGuard peers and cryptographic parameters. wg-quick adds Linux addresses and routes and runs through wg-quick@wg0.service. The helper atomically replaces a changed file, uses wg syncconf for peer changes with unchanged routes, and restarts the unit when link or route changes require it. It compares configured values, ignores dynamic gateway endpoints and counters, and avoids restarting a healthy tunnel. SaveConfig is never enabled.
+wg manages WireGuard peers and cryptographic parameters. wg-quick adds Linux addresses and routes and runs through wg-quick@wg0.service. The helper atomically replaces a changed file, uses wg syncconf for peer changes, reconciles client host routes independently, and restarts the unit when link changes require it. It compares configured values, ignores dynamic gateway endpoints and counters, and avoids restarting a healthy tunnel. SaveConfig is never enabled.
 
 ## Deployment
 
@@ -123,8 +124,6 @@ For an unmanaged interface, establish who owns it and compare its public identit
 
 An activation failure triggers a per-guest attempt to restore the previous file and service state. This cannot undo an interruption, a later end-to-end failure, or a successful change on another peer. Inspect both units, recover the affected guest's known-good configuration locally if needed, restore the intended inventory and rerun the complete peer group. A censored task failure is expected for protected operations.
 
-## Future peers
+## Peer management
 
-Allocate a unique /32, add the host to the client group, define its reciprocal gateway peer, and add its public address policy to the gateway's peer list. Extend the explicit phase membership guard and tests. The template iterates peers and allowed prefixes. Keep client-dev outside this phase.
-
-See the [role inputs](../ansible/roles/wireguard/README.md), [WireGuard Quick Start](https://www.wireguard.com/quickstart/), [wg manual](https://man7.org/linux/man-pages/man8/wg.8.html), and [wg-quick manual](https://man7.org/linux/man-pages/man8/wg-quick.8.html).
+See [Multi-peer WireGuard](wireguard-multiple-peers.md) for onboarding and revocation. Consult the [role inputs](../ansible/roles/wireguard/README.md), [WireGuard Quick Start](https://www.wireguard.com/quickstart/) and [wg manual](https://man7.org/linux/man-pages/man8/wg.8.html).
