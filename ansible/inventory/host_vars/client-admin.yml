@@ -16,3 +16,10 @@ probe_targets:
   - ip: 10.250.20.10
     dev: ens6
     via: "{{ router_lan }}"
+
+wireguard_address: 10.250.30.6/32
+wireguard_peers:
+  - host: gateway
+    endpoint: "{{ gateway_wan }}:41194"
+    allowed_ips: [10.250.30.1/32]
+    persistent_keepalive: 25

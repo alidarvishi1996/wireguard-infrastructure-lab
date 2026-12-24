@@ -1,0 +1,8 @@
+wireguard_enabled: true
+wireguard_interface: wg0
+wireguard_network: 10.250.30.0/24
+wireguard_endpoint_ip: "{{ gateway_wan }}"
+wireguard_nat_ip: "{{ router_wan }}"
+wireguard_underlay_device: ens6
+wireguard_next_hop: "{{ router_lan }}"
+wireguard_management_device: ens5

@@ -18,3 +18,9 @@ network_interfaces:
 probe_targets:
   - ip: 10.250.20.20
     dev: ens6
+
+wireguard_address: 10.250.30.1/24
+wireguard_listen_port: 41194
+wireguard_peers:
+  - host: client-admin
+    allowed_ips: [10.250.30.6/32]

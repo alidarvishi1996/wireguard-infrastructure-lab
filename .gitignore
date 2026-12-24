@@ -45,3 +45,10 @@ __pycache__/
 *.swp
 *.bak
 *~
+
+# Local WireGuard exports and backups
+wg*.conf*
+!wg.conf.j2
+*.private
+*.psk
+wireguard-exports/
