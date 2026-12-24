@@ -55,3 +55,7 @@ Restore matching backups of the main file and include. If the previous configura
 For a live rollback, prepare a separate transaction containing only `destroy table ip lab_nat` and the previous definition of that table. If the table was previously absent, the destroy statement alone is sufficient. Review the isolated file, validate it with `nft -c -f`, and apply only that file with `nft -f`. Repeat verification.
 
 If the client reaches the router but cannot reach the gateway, check route selection, forwarding, captures on both router interfaces, and conntrack in order. Preserve the gateway's lack of a dedicated home route.
+
+## WireGuard
+
+For service ownership, key conflicts, UDP captures, stale handshakes and rollback, follow the [tunnel recovery procedure](wireguard.md#diagnosis-and-recovery). Do not share private key files or unredacted configuration.

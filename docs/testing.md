@@ -65,3 +65,7 @@ diff -u .ansible/before.txt .ansible/after.txt
 ```
 
 An empty diff indicates agreement for the data collected. Review lease and route expiry changes separately. Missing commands or insufficient permissions leave those checks inconclusive. If your account already has read access, compare `nft -s list ruleset` before and after as a separate firewall check. Do not elevate privileges on the controller.
+
+## Tunnel acceptance
+
+Full verification follows the WAN tests with the [WireGuard checks](wireguard.md#verification-and-persistence). Use `make wireguard-verify` from the repository root for the tunnel alone. Both paths require the complete four-host identity check.

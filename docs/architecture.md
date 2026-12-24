@@ -10,7 +10,7 @@ Vagrant creates the guests and attaches their virtual NICs. The four lab network
 | wglab-private1 | 10.250.40.0/24 | Gateway only |
 | wglab-private2 | 10.250.50.0/24 | Gateway only |
 
-Management DHCP supplies the default gateway at `192.168.121.1`. SSH and package downloads use that path. The simulated WAN is internal. Only the router forwards packets. The gateway terminates traffic and holds two private addresses for future use. The prefix `10.250.30.0/24` remains reserved for WireGuard.
+Management DHCP supplies the default gateway at `192.168.121.1`. SSH and package downloads use that path. The simulated WAN is internal. Only the router forwards packets. The gateway terminates traffic and holds two private addresses for future use. WireGuard uses `10.250.30.0/24` between client-admin and gateway. The [tunnel design](wireguard.md) keeps the WAN endpoint reachable through the home router.
 
 ## From inventory alias to guest NIC
 
