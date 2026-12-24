@@ -71,3 +71,25 @@
     - name: Record successful validation for this run
       ansible.builtin.set_fact:
         lab_validated: true
+
+    - name: Restrict the tunnel to the approved lab endpoints
+      ansible.builtin.assert:
+        that:
+          - groups.wireguard_nodes | sort == ['client-admin', 'gateway']
+          - groups.wireguard_gateways == ['gateway']
+          - groups.wireguard_clients == ['client-admin']
+          - wireguard_network == '10.250.30.0/24'
+          - wireguard_endpoint_ip == "10.250.20.10"
+          - wireguard_nat_ip == "10.250.20.20"
+          - wireguard_next_hop == "10.250.10.1"
+          - wireguard_underlay_device == "ens6" and wireguard_management_device == "ens5"
+          - wireguard_enabled is true
+          - wireguard_interface is match('^wg[0-9]{1,12}$')
+        fail_msg: Check the phase-two groups, interface and tunnel prefix.
+      when: inventory_hostname in groups.wireguard_nodes
+
+    - name: Validate the complete tunnel topology before package or network changes
+      ansible.builtin.import_role:
+        name: wireguard
+        tasks_from: validate
+      when: inventory_hostname in groups.wireguard_nodes

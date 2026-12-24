@@ -1,0 +1,20 @@
+- name: Require valid hosts and WAN connectivity
+  ansible.builtin.import_tasks: guard.yml
+
+- name: Check package installation
+  ansible.builtin.import_tasks: package.yml
+
+- name: Inspect guest identity without generating or repairing files
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", read]
+    stdin: "{{ wg_spec | to_json }}"
+  register: wg_identity
+  no_log: true
+  diff: false
+  changed_when: false
+
+- name: Resolve expected public peer identities
+  ansible.builtin.import_tasks: exchange.yml
+
+- name: Verify the running tunnel
+  ansible.builtin.import_tasks: verify.yml

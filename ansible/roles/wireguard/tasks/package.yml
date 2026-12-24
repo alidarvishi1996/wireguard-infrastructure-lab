@@ -1,0 +1,7 @@
+- name: Require the installed package on each guest
+  ansible.builtin.command:
+    argv: [dpkg-query, -W, "-f=${db:Status-Status}", wireguard-tools]
+    expand_argument_vars: false
+  register: wg_package
+  changed_when: false
+  failed_when: wg_package.rc != 0 or wg_package.stdout != 'installed'

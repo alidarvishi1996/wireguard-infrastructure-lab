@@ -1,0 +1,4 @@
+- name: Deploy the tunnel after the standard lab checks
+  ansible.builtin.import_playbook: site.yml
+  vars:
+    phase: wireguard

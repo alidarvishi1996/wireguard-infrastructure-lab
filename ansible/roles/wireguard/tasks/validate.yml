@@ -1,0 +1,29 @@
+- name: Collect public topology data
+  ansible.builtin.set_fact:
+    wg_node:
+      interface: "{{ wireguard_interface }}"
+      address: "{{ wireguard_address }}"
+      port: "{{ wireguard_listen_port | default(none) }}"
+      peers: "{{ wireguard_peers }}"
+      gateway: "{{ inventory_hostname in groups.wireguard_gateways }}"
+
+- name: Build a common view after every peer has reported
+  ansible.builtin.set_fact:
+    wg_spec:
+      name: "{{ inventory_hostname }}"
+      home: "{{ lab_home }}"
+      network: "{{ wireguard_network }}"
+      nodes: "{{ dict(groups.wireguard_nodes | zip(groups.wireguard_nodes | map('extract', hostvars, 'wg_node'))) }}"
+      endpoint: "{{ wireguard_endpoint_ip }}"
+      device: "{{ wireguard_underlay_device }}"
+      management: "{{ wireguard_management_device }}"
+      via: "{{ wireguard_next_hop }}"
+      nat: "{{ wireguard_nat_ip }}"
+      age: "{{ wireguard_handshake_age }}"
+
+- name: Validate addresses, peer relationships and transport
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", validate]
+    stdin: "{{ wg_spec | to_json }}"
+  check_mode: false
+  changed_when: false

@@ -22,3 +22,14 @@
         - lab_validated | default(false)
         - phase | default('all') in ['router', 'all']
         - inventory_hostname == 'router' and nat_enabled
+
+- name: Establish the tunnel after base routing is available
+  hosts: wireguard_nodes
+  strategy: linear
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tags: [wireguard]
+  roles:
+    - role: wireguard
+      when: phase | default('all') in ['all', 'wireguard']

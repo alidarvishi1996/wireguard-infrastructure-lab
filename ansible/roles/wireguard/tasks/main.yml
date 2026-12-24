@@ -1,0 +1,25 @@
+- name: Require valid hosts and WAN connectivity
+  ansible.builtin.import_tasks: guard.yml
+
+- name: Install WireGuard userspace tools
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    cache_valid_time: "{{ wireguard_cache_valid_time }}"
+
+- name: Explain dry-run boundaries
+  ansible.builtin.debug:
+    msg: Inventory and package plan checked. Live routes, identities, configuration and activation require a real run.
+  when: ansible_check_mode
+
+- name: Prepare and test both peers in lockstep
+  when: not ansible_check_mode
+  block:
+    - name: Establish guest identities and collect only public keys
+      ansible.builtin.import_tasks: keys.yml
+
+    - name: Reconcile the tunnel
+      ansible.builtin.import_tasks: configure.yml
+
+    - name: Prove the encrypted path
+      ansible.builtin.import_tasks: verify.yml

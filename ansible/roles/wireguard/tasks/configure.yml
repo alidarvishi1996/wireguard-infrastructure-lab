@@ -1,0 +1,32 @@
+- name: Validate both candidate configurations before deploying either
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", plan]
+    stdin: "{{ wg_request | to_json }}"
+  register: wg_plan
+  no_log: true
+  diff: false
+  changed_when: false
+
+- name: Activate gateways with guest-local rollback
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", apply]
+    stdin: "{{ wg_request | to_json }}"
+  when:
+    - inventory_hostname in groups.wireguard_gateways
+    - wg_plan.stdout == 'pending'
+  register: wg_apply
+  no_log: true
+  diff: false
+  changed_when: wg_apply.stdout == 'updated'
+
+- name: Activate clients after all gateways succeeded
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", apply]
+    stdin: "{{ wg_request | to_json }}"
+  when:
+    - inventory_hostname in groups.wireguard_clients
+    - wg_plan.stdout == 'pending'
+  register: wg_apply
+  no_log: true
+  diff: false
+  changed_when: wg_apply.stdout == 'updated'

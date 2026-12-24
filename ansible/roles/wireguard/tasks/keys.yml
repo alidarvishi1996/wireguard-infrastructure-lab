@@ -1,0 +1,24 @@
+- name: Check package installation
+  ansible.builtin.import_tasks: package.yml
+
+- name: Protect the guest key directory
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    follow: false
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Check identity locally and return only the derived public key
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", keys]
+    stdin: "{{ wg_spec | to_json }}"
+  register: wg_identity
+  no_log: true
+  diff: false
+  changed_when: wg_identity.rc == 0 and (wg_identity.stdout | from_json).changed
+
+
+- name: Exchange derived public identities
+  ansible.builtin.import_tasks: exchange.yml

@@ -1,0 +1,18 @@
+[Interface]
+PrivateKey = @LOCAL_KEY@
+Address = {{ wireguard_address }}
+{% if wireguard_listen_port is defined %}
+ListenPort = {{ wireguard_listen_port }}
+{% endif %}
+{% for peer in wireguard_peers %}
+
+[Peer]
+PublicKey = {{ hostvars[peer.host].wg_public }}
+AllowedIPs = {{ peer.allowed_ips | join(', ') }}
+{% if peer.endpoint is defined %}
+Endpoint = {{ peer.endpoint }}
+{% endif %}
+{% if peer.persistent_keepalive is defined %}
+PersistentKeepalive = {{ peer.persistent_keepalive }}
+{% endif %}
+{% endfor %}

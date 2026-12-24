@@ -1,0 +1,17 @@
+- name: Require the complete validated peer group
+  ansible.builtin.assert:
+    that:
+      - lab_validated | default(false)
+      - ansible_connection == 'ssh'
+      - ansible_play_hosts_all | sort == groups.wireguard_nodes | sort
+      - wireguard_enabled is true
+    fail_msg: Run the guarded playbook without limits or skipped validation.
+
+
+- name: Confirm guest transport before touching WireGuard
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", transport]
+    stdin: "{{ wg_spec | to_json }}"
+  check_mode: false
+  changed_when: false
+  when: not ansible_check_mode or phase | default('all') == 'wireguard'
