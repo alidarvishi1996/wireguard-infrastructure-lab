@@ -5,7 +5,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 unset VAGRANT_CWD VAGRANT_VAGRANTFILE
 tmp=$(mktemp ansible/ssh_config.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
-for vm in client-admin client-dev router gateway; do
+hosts=$(python3 ansible/scripts/lab-hosts.py)
+while IFS= read -r vm; do
     if ! status=$(vagrant status "$vm" --machine-readable) ||
        ! grep -Fq ",$vm,state,running" <<< "$status"; then
         echo "$vm missing or stopped. Check vagrant status $vm (libvirt)." >&2
@@ -21,6 +22,6 @@ for vm in client-admin client-dev router gateway; do
         exit 1
     fi
     printf '%s\n\n' "$block" >> "$tmp"
-done
+done <<< "$hosts"
 mv -f "$tmp" ansible/ssh_config
 echo "Updated ansible/ssh_config"
