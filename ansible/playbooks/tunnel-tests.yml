@@ -1,0 +1,13 @@
+- name: Test WireGuard without changing configuration
+  hosts: wireguard_nodes
+  gather_facts: false
+  strategy: linear
+  any_errors_fatal: true
+  become: true
+  check_mode: false
+  tags: [wireguard]
+  tasks:
+    - name: Run only read-only WireGuard checks
+      ansible.builtin.import_role:
+        name: wireguard
+        tasks_from: audit

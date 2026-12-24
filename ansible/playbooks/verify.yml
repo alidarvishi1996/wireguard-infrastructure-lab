@@ -159,3 +159,6 @@
       ansible.builtin.debug:
         msg: "{{ inventory_hostname }} passed SSH, addresses, forwarding and paths to
           {{ probe_targets | map(attribute='ip') | join(', ') }}. Both client probes passed SNAT."
+
+- name: Verify the encrypted path after the underlay
+  ansible.builtin.import_playbook: tunnel-tests.yml

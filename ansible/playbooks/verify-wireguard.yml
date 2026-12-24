@@ -1,0 +1,5 @@
+- name: Confirm guest identities
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Verify the existing tunnel
+  ansible.builtin.import_playbook: tunnel-tests.yml
