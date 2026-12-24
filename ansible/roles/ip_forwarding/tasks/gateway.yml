@@ -1,0 +1,34 @@
+- name: Persist gateway forwarding outside the unconditional sysctl boot sequence
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    sysctl_file: /etc/wireguard/lab-forwarding.conf
+    sysctl_set: true
+    reload: false
+
+- name: Install ordered firewall and forwarding startup
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/lab-vpn-forward.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Load VPN forwarding policy before enabling IPv4 forwarding
+      After=nftables.service systemd-sysctl.service
+      Before=wg-quick@{{ wireguard_interface }}.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f /etc/wireguard/lab-vpn.nft
+      ExecStart=/usr/sbin/sysctl -p /etc/wireguard/lab-forwarding.conf
+
+      [Install]
+      WantedBy=multi-user.target
+  register: vpn_unit
+
+- name: Enable the guarded boot sequence
+  ansible.builtin.systemd_service:
+    name: lab-vpn-forward.service
+    daemon_reload: "{{ vpn_unit.changed }}"
+    enabled: true
+    state: started

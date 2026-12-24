@@ -1,0 +1,15 @@
+- name: Render the gateway forward policy
+  ansible.builtin.set_fact:
+    vpn_rules: "{{ lookup('ansible.builtin.template', 'vpn.nft.j2') }}"
+
+- name: Read only the dedicated gateway table
+  ansible.builtin.command: nft -s list table ip lab_vpn
+  register: vpn_live
+  changed_when: false
+  failed_when: vpn_live.rc != 0 and 'No such file' not in vpn_live.stderr
+  environment:
+    LC_ALL: C
+
+- name: Compare ordered forward rules and default verdict
+  ansible.builtin.set_fact:
+    vpn_matches: "{{ vpn_live.stdout.split() == vpn_rules.splitlines()[1:] | join(' ') | split(None) }}"

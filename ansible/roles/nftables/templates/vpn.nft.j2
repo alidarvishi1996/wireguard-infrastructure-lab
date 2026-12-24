@@ -1,0 +1,11 @@
+destroy table ip lab_vpn
+table ip lab_vpn {
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+{% for name in wg_members %}
+{% for dst in hostvars[name].wg_pairs %}
+        iifname "{{ wireguard_interface }}" oifname "{{ wireguard_interface }}" ip saddr {{ hostvars[name].wireguard_address.split('/')[0] }} ip daddr {{ dst }} accept
+{% endfor %}
+{% endfor %}
+    }
+}

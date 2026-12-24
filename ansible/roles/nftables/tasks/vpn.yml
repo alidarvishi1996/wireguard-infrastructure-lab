@@ -1,0 +1,35 @@
+- name: Install gateway packet filtering tools without loading global rules
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    policy_rc_d: 101
+
+- name: Inspect protected gateway table
+  ansible.builtin.import_tasks: vpn-state.yml
+
+- name: Check ownership before replacing a gateway table
+  ansible.builtin.stat:
+    path: /etc/wireguard/lab-vpn.nft
+    get_checksum: false
+  register: vpn_file
+
+- name: Preserve unknown tables and reject unsafe policy paths
+  ansible.builtin.assert:
+    that:
+      - not vpn_file.stat.exists or (vpn_file.stat.isreg and vpn_file.stat.uid == 0)
+      - vpn_live.rc != 0 or vpn_file.stat.exists or vpn_matches
+    fail_msg: Review the existing lab_vpn table and policy file before adoption.
+
+- name: Validate and persist the scoped firewall transaction
+  ansible.builtin.copy:
+    content: "{{ vpn_rules }}"
+    dest: /etc/wireguard/lab-vpn.nft
+    owner: root
+    group: root
+    mode: '0600'
+    validate: /usr/sbin/nft -c -f %s
+
+- name: Apply only the VPN forward chain in one transaction
+  ansible.builtin.command: nft -f /etc/wireguard/lab-vpn.nft
+  when: not vpn_matches
+  changed_when: true
