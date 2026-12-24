@@ -1,0 +1,47 @@
+# Local Vagrant state, guest keys and disk images
+.vagrant/
+*.box
+*.qcow2
+*.vdi
+*.vmdk
+
+# Ansible runtime data and generated SSH configuration
+.ansible/
+ansible/ssh_config*
+*.retry
+*.log
+*.pcap
+*.pcapng
+known_hosts*
+
+# Credentials, vault passwords and local environment
+.env
+.env.*
+!.env.example
+.vault_pass*
+.vault-pass*
+vault_pass*
+.vault_password*
+.ssh/
+.aws/
+secrets/
+private_key*
+id_rsa*
+id_ed25519*
+id_ecdsa*
+id_dsa*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editor files, caches and backups
+.vscode/
+.idea/
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+*.swp
+*.bak
+*~
