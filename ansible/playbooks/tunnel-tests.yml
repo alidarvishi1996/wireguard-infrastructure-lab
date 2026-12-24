@@ -11,3 +11,4 @@
       ansible.builtin.import_role:
         name: wireguard
         tasks_from: audit
+      when: wireguard_enabled

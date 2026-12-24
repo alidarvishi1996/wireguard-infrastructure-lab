@@ -15,7 +15,7 @@
       when: lab_validated | default(false) and phase | default('all') in ['network', 'all']
     - role: ip_forwarding
       tags: [router, forwarding]
-      when: lab_validated | default(false) and phase | default('all') in ['router', 'all']
+      when: inventory_hostname not in groups.gateways and lab_validated | default(false) and phase | default('all') in ['router', 'all']
     - role: nftables
       tags: [router, nftables]
       when:
@@ -32,4 +32,4 @@
   tags: [wireguard]
   roles:
     - role: wireguard
-      when: phase | default('all') in ['all', 'wireguard']
+      when: wireguard_enabled and phase | default('all') in ['all', 'wireguard']

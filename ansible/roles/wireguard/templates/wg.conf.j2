@@ -7,6 +7,7 @@ ListenPort = {{ wireguard_listen_port }}
 {% for peer in wireguard_peers %}
 
 [Peer]
+# managed-peer: {{ peer.host }}
 PublicKey = {{ hostvars[peer.host].wg_public }}
 AllowedIPs = {{ peer.allowed_ips | join(', ') }}
 {% if peer.endpoint is defined %}

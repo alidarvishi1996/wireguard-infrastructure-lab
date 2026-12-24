@@ -1,6 +1,6 @@
 ansible_connection: ssh
 ansible_user: vagrant
-lab_hosts: [client-admin, client-dev, router, gateway]
+lab_hosts: "{{ groups.clients + groups.routers + groups.gateways }}"
 lab_home: 10.250.10.0/24
 lab_wan: 10.250.20.0/24
 router_lan: 10.250.10.1

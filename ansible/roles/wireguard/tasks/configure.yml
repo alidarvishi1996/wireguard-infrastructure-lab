@@ -1,11 +1,35 @@
-- name: Validate both candidate configurations before deploying either
+- name: Validate every candidate before deployment
   ansible.builtin.command:
     argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", plan]
     stdin: "{{ wg_request | to_json }}"
   register: wg_plan
+  failed_when: false
   no_log: true
   diff: false
   changed_when: false
+
+- name: Stop before firewall changes if any candidate is unsafe
+  ansible.builtin.assert:
+    that:
+      - wg_plan.rc == 0
+      - wg_plan.stdout in ['current', 'pending']
+    fail_msg: >-
+      {{ 'Unexpected peer removal or revoked key still enabled. Compare wg show wg0 allowed-ips
+      with inventory and wireguard_revoked_keys.' if 'peer removal' in wg_plan.stderr
+      or 'Revoked key' in wg_plan.stderr else 'Candidate rejected. Check local key ownership,
+      routes, wg-quick and network namespace support on the guest.' }}
+
+- name: Restrict gateway forwarding before enabling it
+  ansible.builtin.import_role:
+    name: nftables
+    tasks_from: vpn
+  when: inventory_hostname in groups.wireguard_gateways
+
+- name: Enable guarded IPv4 forwarding on the gateway
+  ansible.builtin.import_role:
+    name: ip_forwarding
+    tasks_from: gateway
+  when: inventory_hostname in groups.wireguard_gateways
 
 - name: Activate gateways with guest-local rollback
   ansible.builtin.command:

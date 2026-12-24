@@ -5,10 +5,10 @@
 - name: Require distinct identities before preparing either configuration
   ansible.builtin.assert:
     that:
-      - identities | unique | length == groups.wireguard_nodes | length
+      - identities | unique | length == wg_members | length
       - identities | select('match', '^[A-Za-z0-9+/]{43}=$') | list | length == identities | length
   vars:
-    identities: "{{ groups.wireguard_nodes | map('extract', hostvars, 'wg_public') | list }}"
+    identities: "{{ wg_members | map('extract', hostvars, 'wg_public') | list }}"
 
 - name: Resolve peer identities in the public configuration
   ansible.builtin.set_fact:

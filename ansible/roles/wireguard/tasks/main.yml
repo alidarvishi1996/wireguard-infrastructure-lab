@@ -3,7 +3,7 @@
 
 - name: Install WireGuard userspace tools
   ansible.builtin.apt:
-    name: wireguard-tools
+    name: [wireguard-tools, tcpdump]
     state: present
     cache_valid_time: "{{ wireguard_cache_valid_time }}"
 
@@ -12,7 +12,7 @@
     msg: Inventory and package plan checked. Live routes, identities, configuration and activation require a real run.
   when: ansible_check_mode
 
-- name: Prepare and test both peers in lockstep
+- name: Prepare and test all peers in lockstep
   when: not ansible_check_mode
   block:
     - name: Establish guest identities and collect only public keys

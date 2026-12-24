@@ -16,3 +16,7 @@ probe_targets:
   - ip: 10.250.20.10
     dev: ens6
     via: "{{ router_lan }}"
+
+wireguard_address: 10.250.30.100/32
+wireguard_allow_inter_peer: true
+wireguard_enabled: true

@@ -2,9 +2,11 @@
   ansible.builtin.set_fact:
     wg_node:
       interface: "{{ wireguard_interface }}"
-      address: "{{ wireguard_address }}"
+      address: "{{ wireguard_address | default(none) }}"
       port: "{{ wireguard_listen_port | default(none) }}"
-      peers: "{{ wireguard_peers }}"
+      enabled: "{{ wireguard_enabled }}"
+      shared: "{{ wireguard_allow_inter_peer | default(false) }}"
+      keepalive: "{{ wireguard_persistent_keepalive }}"
       gateway: "{{ inventory_hostname in groups.wireguard_gateways }}"
 
 - name: Build a common view after every peer has reported
@@ -20,6 +22,7 @@
       via: "{{ wireguard_next_hop }}"
       nat: "{{ wireguard_nat_ip }}"
       age: "{{ wireguard_handshake_age }}"
+      revoked: "{{ wireguard_revoked_keys }}"
 
 - name: Validate addresses, peer relationships and transport
   ansible.builtin.command:
@@ -27,3 +30,12 @@
     stdin: "{{ wg_spec | to_json }}"
   check_mode: false
   changed_when: false
+  register: wg_topology
+
+- name: Save sorted membership and local routes
+  ansible.builtin.set_fact:
+    wg_members: "{{ topology.keys() | list | sort }}"
+    wireguard_peers: "{{ topology.get(inventory_hostname, {}).get('peers', []) }}"
+    wg_pairs: "{{ topology.get(inventory_hostname, {}).get('targets', []) }}"
+  vars:
+    topology: "{{ wg_topology.stdout | from_json }}"
