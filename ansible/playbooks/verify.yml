@@ -27,8 +27,9 @@
       register: forward_state
 
     - name: Check forwarding policy
+      when: inventory_hostname not in groups.gateways or "wireguard" not in ansible_skip_tags
       ansible.builtin.assert:
-        that: forward_state.stdout == ('1' if inventory_hostname == 'router' else '0')
+        that: forward_state.stdout == ('1' if inventory_hostname in groups.routers + groups.gateways else '0')
 
     - name: Read all IPv4 routing tables
       ansible.builtin.command: ip -4 -j route show table all
@@ -112,11 +113,11 @@
       loop: "{{ probe_targets }}"
       changed_when: false
 
-    - name: Observe two distinct ICMP payload sizes at the gateway
+    - name: Observe one distinct ICMP payload size per home client
       ansible.builtin.command: >-
-        timeout 25 tcpdump -p -nn -l -i ens6 -c 2
+        timeout 25 tcpdump -p -nn -l -i ens6 -c {{ groups.clients | length }}
         icmp and icmp[0] = 8 and src host {{ router_wan }} and dst host {{ gateway_wan }}
-        and (ip[2:2] = 125 or ip[2:2] = 126)
+        and ip[2:2] >= 125 and ip[2:2] < {{ 125 + groups.clients | length }}
       async: 30
       poll: 0
       register: capture
@@ -129,7 +130,7 @@
 
     - name: Send one uniquely sized request from each client
       ansible.builtin.command: >-
-        ping -I ens6 -c 1 -W 3 -s {{ 97 if inventory_hostname == 'client-admin' else 98 }} {{ gateway_wan }}
+        ping -I ens6 -c 1 -W 3 -s {{ 97 + (groups.clients | sort).index(inventory_hostname) }} {{ gateway_wan }}
       when: inventory_hostname in groups.clients
       changed_when: false
 
@@ -143,11 +144,10 @@
       changed_when: false
       when: inventory_hostname == 'gateway'
 
-    - name: Confirm both translated requests (payload plus eight ICMP bytes)
+    - name: Confirm each translated ICMP length
       ansible.builtin.assert:
-        that:
-          - "'length 105' in observed.stdout"
-          - "'length 106' in observed.stdout"
+        that: "('length ' ~ item) in observed.stdout"
+      loop: "{{ range(105, 105 + groups.clients | length) | list }}"
       when: inventory_hostname == 'gateway'
 
     - name: Confirm management SSH still works
@@ -158,7 +158,7 @@
     - name: Report verified peers
       ansible.builtin.debug:
         msg: "{{ inventory_hostname }} passed SSH, addresses, forwarding and paths to
-          {{ probe_targets | map(attribute='ip') | join(', ') }}. Both client probes passed SNAT."
+          {{ probe_targets | map(attribute='ip') | join(', ') }}. All client probes passed SNAT."
 
 - name: Verify the encrypted path after the underlay
   ansible.builtin.import_playbook: tunnel-tests.yml

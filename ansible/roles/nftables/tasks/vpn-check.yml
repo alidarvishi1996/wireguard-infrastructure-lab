@@ -1,0 +1,19 @@
+- name: Inspect the forwarding boundary
+  ansible.builtin.import_tasks: vpn-state.yml
+
+- name: Require only explicitly permitted same-interface forwarding
+  ansible.builtin.assert:
+    that: vpn_matches
+    fail_msg: Inspect nft -s list table ip lab_vpn on the gateway.
+
+- name: Check boot persistence and service activity
+  ansible.builtin.command: systemctl {{ item }} lab-vpn-forward.service
+  loop: [is-enabled, is-active]
+  changed_when: false
+
+- name: Reject gateway source NAT
+  ansible.builtin.command: nft -j list ruleset
+  register: vpn_firewall
+  changed_when: false
+  failed_when: >-
+    vpn_firewall.rc != 0 or '"masquerade":' in vpn_firewall.stdout or '"snat":' in vpn_firewall.stdout

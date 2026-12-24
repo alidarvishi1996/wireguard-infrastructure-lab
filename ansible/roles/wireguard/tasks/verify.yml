@@ -16,6 +16,47 @@
   when: inventory_hostname in groups.wireguard_gateways
   changed_when: false
 
+- name: Verify the gateway forward chain
+  ansible.builtin.import_role:
+    name: nftables
+    tasks_from: vpn-check
+  when: inventory_hostname in groups.wireguard_gateways
+
+- name: Observe the original inner source at each permitted destination
+  ansible.builtin.command: >-
+    timeout 40 tcpdump -p -nn -i {{ wireguard_interface }} -c 1
+    icmp and icmp[0] = 8 and src host {{ item }} and dst host {{ wireguard_address.split('/')[0] }}
+  loop: "{{ wg_pairs }}"
+  async: 45
+  poll: 0
+  register: wg_captures
+  changed_when: false
+
+- name: Wait for guest captures to attach
+  ansible.builtin.pause:
+    seconds: 2
+
+- name: Probe every authorized spoke through the tunnel
+  ansible.builtin.command: ping -4 -I {{ wireguard_interface }} -c 2 -W 3 {{ item }}
+  loop: "{{ wg_pairs }}"
+  register: peer_probe
+  retries: 3
+  delay: 2
+  until: peer_probe.rc == 0
+  changed_when: false
+
+- name: Require evidence of untranslated inner traffic
+  ansible.builtin.async_status:
+    jid: "{{ item.ansible_job_id }}"
+  loop: "{{ wg_captures.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  register: wg_seen
+  until: wg_seen.finished
+  retries: 22
+  delay: 2
+  changed_when: false
+
 - name: Check runtime identity, routing, handshake, transfer and endpoint
   ansible.builtin.command:
     argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", verify]
