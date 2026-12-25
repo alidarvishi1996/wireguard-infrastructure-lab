@@ -32,3 +32,11 @@
     daemon_reload: "{{ vpn_unit.changed }}"
     enabled: true
     state: started
+
+- name: Keep IPv6 transit disabled on the IPv4 gateway
+  ansible.posix.sysctl:
+    name: net.ipv6.conf.all.forwarding
+    value: '0'
+    sysctl_file: /etc/sysctl.d/99-lab-vpn-ipv6.conf
+    sysctl_set: true
+    reload: false

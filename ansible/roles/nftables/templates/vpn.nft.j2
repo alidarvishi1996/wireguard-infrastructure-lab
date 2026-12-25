@@ -1,11 +1,29 @@
 destroy table ip lab_vpn
 table ip lab_vpn {
+{% for group, ips in vpn_sets | dictsort %}
+    set {{ group }} {
+        type ipv4_addr
+{% if ips %}
+        elements = { {{ ips | join(', ') }} }
+{% endif %}
+    }
+{% endfor %}
     chain forward {
         type filter hook forward priority filter; policy drop;
-{% for name in wg_members %}
-{% for dst in hostvars[name].wg_pairs %}
-        iifname "{{ wireguard_interface }}" oifname "{{ wireguard_interface }}" ip saddr {{ hostvars[name].wireguard_address.split('/')[0] }} ip daddr {{ dst }} accept
+        ct state invalid counter drop comment "invalid"
+{% for pair in vpn_links %}
+        iifname "{{ wireguard_interface }}" oifname "{{ wireguard_interface }}" ip saddr {{ pair.src }} ip daddr {{ pair.dst }} counter accept comment "peer {{ pair.src }} to {{ pair.dst }}"
 {% endfor %}
+{% for rule in vpn_ruleset %}
+{% set proto = rule.protocol %}
+{% set request = 'icmp type echo-request' if proto == 'icmp' else proto ~ ' dport ' ~ rule.port %}
+{% set response = 'icmp type echo-reply' if proto == 'icmp' else proto ~ ' sport ' ~ rule.port %}
+        iifname "{{ wireguard_interface }}" oifname "{{ rule.device }}" ip saddr @{{ rule.group }} ip daddr {{ rule.address }} {{ request }} ct direction original ct state new,established counter accept comment "{{ rule.name }} {{ rule.port }} request"
+        iifname "{{ rule.device }}" oifname "{{ wireguard_interface }}" ip saddr {{ rule.address }} ip daddr @{{ rule.group }} {{ response }} ct direction reply ct state established counter accept comment "{{ rule.name }} {{ rule.port }} reply"
 {% endfor %}
+{% for probe in vpn_denials %}
+        iifname "{{ wireguard_interface }}" oifname "{{ probe.device }}" ip saddr {{ probe.src }} ip daddr {{ probe.address }} {{ probe.match }} counter drop comment "{{ probe.label }}"
+{% endfor %}
+        counter drop comment "default deny"
     }
 }

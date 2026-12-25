@@ -2,14 +2,15 @@
   ansible.builtin.set_fact:
     vpn_rules: "{{ lookup('ansible.builtin.template', 'vpn.nft.j2') }}"
 
-- name: Read only the dedicated gateway table
-  ansible.builtin.command: nft -s list table ip lab_vpn
-  register: vpn_live
-  changed_when: false
-  failed_when: vpn_live.rc != 0 and 'No such file' not in vpn_live.stderr
+- name: Compare live rules with the kernel-normalized candidate
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'compare.py') }}"]
+    stdin: "{{ vpn_rules }}"
   environment:
     LC_ALL: C
+  register: vpn_live
+  changed_when: false
 
-- name: Compare ordered forward rules and default verdict
+- name: Record rule equality without counters and handles
   ansible.builtin.set_fact:
-    vpn_matches: "{{ vpn_live.stdout.split() == vpn_rules.splitlines()[1:] | join(' ') | split(None) }}"
+    vpn_matches: "{{ vpn_live.stdout == 'current' }}"

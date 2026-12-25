@@ -1,7 +1,7 @@
 - name: Inspect the forwarding boundary
   ansible.builtin.import_tasks: vpn-state.yml
 
-- name: Require only explicitly permitted same-interface forwarding
+- name: Require exact group membership and ordered stateful rules
   ansible.builtin.assert:
     that: vpn_matches
     fail_msg: Inspect nft -s list table ip lab_vpn on the gateway.

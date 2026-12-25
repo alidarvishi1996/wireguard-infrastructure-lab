@@ -17,7 +17,7 @@
   ansible.builtin.assert:
     that:
       - not vpn_file.stat.exists or (vpn_file.stat.isreg and vpn_file.stat.uid == 0)
-      - vpn_live.rc != 0 or vpn_file.stat.exists or vpn_matches
+      - vpn_live.stdout == 'absent' or vpn_file.stat.exists or vpn_matches
     fail_msg: Review the existing lab_vpn table and policy file before adoption.
 
 - name: Validate and persist the scoped firewall transaction
