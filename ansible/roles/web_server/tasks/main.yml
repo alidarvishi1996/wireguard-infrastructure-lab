@@ -1,0 +1,85 @@
+- name: Ensure HTTP tools are available without starting a wildcard listener
+  ansible.builtin.apt:
+    name: [nginx, curl]
+    state: present
+    policy_rc_d: 101
+
+- name: Inspect the package default site
+  ansible.builtin.stat:
+    path: /etc/nginx/sites-enabled/default
+    follow: false
+  register: default_site
+
+- name: Refuse to remove a custom default site
+  ansible.builtin.assert:
+    that: not default_site.stat.exists or default_site.stat.lnk_source | default('') == '/etc/nginx/sites-available/default'
+
+- name: Disable the packaged wildcard site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Validate and reload Nginx
+
+- name: Create the internal document root
+  ansible.builtin.file:
+    path: /var/www/lab
+    state: directory
+    mode: '0755'
+
+- name: Render the service page
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: /var/www/lab/index.html
+    mode: '0644'
+
+- name: Install private listeners
+  ansible.builtin.template:
+    src: lab.conf.j2
+    dest: /etc/nginx/conf.d/lab.conf
+    mode: '0644'
+    backup: true
+  when: web.enabled and not ansible_check_mode
+  notify: Validate and reload Nginx
+
+- name: Remove disabled listeners
+  ansible.builtin.file:
+    path: /etc/nginx/conf.d/lab.conf
+    state: absent
+  when: not web.enabled
+  notify: Validate and reload Nginx
+
+- name: Ensure private addresses exist before starting Nginx at boot
+  ansible.builtin.file:
+    path: /etc/systemd/system/nginx.service.d
+    state: directory
+    mode: '0755'
+
+- name: Order the web listener after network availability
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nginx.service.d/lab.conf
+    mode: '0644'
+    content: |
+      [Unit]
+      Wants=network-online.target
+      After=network-online.target
+  register: nginx_order
+
+- name: Check the entire server configuration before service changes
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Enable the dedicated web server
+  ansible.builtin.systemd_service:
+    name: nginx
+    enabled: "{{ web.enabled }}"
+    state: "{{ 'started' if web.enabled else 'stopped' }}"
+    daemon_reload: "{{ nginx_order.changed }}"
+  when: not ansible_check_mode
+
+- name: Finish reload before testing
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify the internal listener
+  ansible.builtin.import_tasks: verify.yml
+  when: not ansible_check_mode

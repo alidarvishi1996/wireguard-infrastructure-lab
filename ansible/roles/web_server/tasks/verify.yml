@@ -1,0 +1,46 @@
+- name: Read listening TCP sockets and their owners
+  ansible.builtin.command: ss -H -lntp
+  changed_when: false
+  register: web_sockets
+
+- name: Reject wildcard or unexpected Nginx TCP listeners
+  ansible.builtin.assert:
+    that: web_observed_listeners | sort == web_expected_listeners | sort
+    fail_msg: "Expected Nginx listeners {{ web_expected_listeners | sort }}, found {{ web_observed_listeners | sort }}"
+  vars:
+    web_expected_listeners: "{{ web.ports | map('string') | map('regex_replace', '^', web.address ~ ':') | list if web.enabled else [] }}"
+    web_observed_listeners: "{{ web_sockets.stdout_lines | select('search', 'nginx') | map('split') | map(attribute=3) | unique | list }}"
+
+- name: Validate Nginx and persistent service state
+  ansible.builtin.command: "{{ item }}"
+  loop: [nginx -t, systemctl is-active nginx, systemctl is-enabled nginx]
+  changed_when: false
+  when: web.enabled
+
+- name: Verify the persistent VPN return route in the running kernel
+  ansible.builtin.command: ip -4 -j route show exact {{ wireguard_network }}
+  register: web_route
+  changed_when: false
+  failed_when: >-
+    web_route.rc != 0 or (web_route.stdout | from_json | length != 1)
+    or (web_route.stdout | from_json | first).gateway != return_hop
+    or (web_route.stdout | from_json | first).dev != network_interfaces[0].name
+
+- name: Prove the private SSH listener exists before deny tests
+  ansible.builtin.wait_for:
+    host: "{{ web.address }}"
+    port: 22
+    timeout: 4
+  changed_when: false
+
+- name: Check each private HTTP health endpoint
+  ansible.builtin.uri:
+    url: "http://{{ web.address }}:{{ item }}/health"
+    use_proxy: false
+    status_code: 200
+    return_content: true
+  register: health
+  failed_when: health.status != 200 or health.content | trim != 'ok'
+  loop: "{{ web.ports }}"
+  when: web.enabled
+  changed_when: false

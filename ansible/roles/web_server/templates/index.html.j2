@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internal Web Service · WireGuard Infrastructure Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eaf5fa;background:#0a1a29;font:1rem/1.6 system-ui}
+main{width:min(90%,54rem);margin:10vh auto}header{color:#7eeed3;letter-spacing:.1em;font-size:.85rem}
+h1{font-size:clamp(2rem,6vw,4rem);line-height:1.08;letter-spacing:-.04em}
+p{max-width:39rem;color:#c3d6e3}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1px;background:#385061;border:1px solid #385061;border-radius:1rem;overflow:hidden;margin:3rem 0}
+div{background:#10283b;padding:1.5rem}dt{font-size:.85rem;color:#9ebccd}dd{margin:.4rem 0;font:1.1rem monospace;overflow-wrap:anywhere}a{color:#7eeed3}
+</style>
+<main data-service="{{ web.name }}">
+<header>WireGuard Infrastructure Lab</header>
+<h1>Internal Web Service</h1>
+<p>This response came from the private Nginx listener. In the lab, the VPN gateway decrypts authorized traffic and routes it to this network with the original client address.</p>
+<dl><div><dt>Service</dt><dd>{{ web.name }}</dd></div><div><dt>Network</dt><dd>{{ web.network }}</dd></div>
+<div><dt>Private IPv4</dt><dd>{{ web.address }}</dd></div><div><dt>TCP listeners</dt><dd>{{ web.ports | sort | join(', ') }}</dd></div></dl>
+<a href="/health">Check this listener</a>
+</main>
+</html>

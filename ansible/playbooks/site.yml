@@ -12,7 +12,11 @@
       when: lab_validated | default(false) and phase | default('all') in ['common', 'all']
     - role: netplan
       tags: [network]
-      when: lab_validated | default(false) and phase | default('all') in ['network', 'all']
+      when: lab_validated | default(false) and (phase | default('all') in ['network', 'all']
+        or (phase | default('all') == 'services' and inventory_hostname in groups.web_servers))
+    - role: web_server
+      tags: [services]
+      when: lab_validated | default(false) and inventory_hostname in groups.web_servers and phase | default('all') in ['services', 'all']
     - role: ip_forwarding
       tags: [router, forwarding]
       when: inventory_hostname not in groups.gateways and lab_validated | default(false) and phase | default('all') in ['router', 'all']
