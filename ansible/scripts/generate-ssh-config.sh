@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 unset VAGRANT_CWD VAGRANT_VAGRANTFILE
 tmp=$(mktemp ansible/ssh_config.XXXXXX)
 trap 'rm -f "$tmp"' EXIT
-hosts=$(python3 ansible/scripts/lab-hosts.py)
+hosts=$(python3 ansible/inventory/lab.py --hosts)
 while IFS= read -r vm; do
     if ! status=$(vagrant status "$vm" --machine-readable) ||
        ! grep -Fq ",$vm,state,running" <<< "$status"; then

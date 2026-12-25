@@ -1,3 +1,11 @@
+require "json"
+require "ipaddr"
+require "open3"
+
+raw, status = Open3.capture2("python3", File.join(__dir__, "ansible/inventory/lab.py"), "--machines")
+abort "Invalid lab configuration" unless status.success?
+machines = JSON.parse(raw, symbolize_names: false)
+
 Vagrant.configure("2") do |config|
 
   # Base Box
@@ -16,68 +24,6 @@ Vagrant.configure("2") do |config|
     libvirt.management_network_address = "192.168.121.0/24"
   end
 
-  # Lab Networks
-  networks = {
-    home:     "wglab-home",
-    wan:      "wglab-wan",
-    private1: "wglab-private1",
-    private2: "wglab-private2"
-  }
-
-  # Virtual Machines
-  machines = {
-    "client-admin" => {
-      cpus: 1,
-      memory: 1024,
-      interfaces: {
-        home: "10.250.10.10"
-      }
-    },
-
-    "client-dev" => {
-      cpus: 1,
-      memory: 1024,
-      interfaces: {
-        home: "10.250.10.20"
-      }
-    },
-
-    "router" => {
-      cpus: 1,
-      memory: 768,
-      interfaces: {
-        home: "10.250.10.1",
-        wan:  "10.250.20.20"
-      }
-    },
-
-    "gateway" => {
-      cpus: 2,
-      memory: 1536,
-      interfaces: {
-        wan:      "10.250.20.10",
-        private1: "10.250.40.10",
-        private2: "10.250.50.10"
-      }
-    },
-
-    "frontier" => {
-      cpus: 1,
-      memory: 768,
-      interfaces: {
-        private1: "10.250.40.20"
-      }
-    },
-
-    "backend" => {
-      cpus: 1,
-      memory: 768,
-      interfaces: {
-        private2: "10.250.50.20"
-      }
-    }
-  }
-
   # Define Virtual Machines
   machines.each do |name, spec|
 
@@ -86,16 +32,17 @@ Vagrant.configure("2") do |config|
       node.vm.hostname = name
 
       node.vm.provider :libvirt do |libvirt|
-        libvirt.cpus = spec[:cpus]
-        libvirt.memory = spec[:memory]
+        libvirt.cpus = spec["cpus"]
+        libvirt.memory = spec["memory"]
       end
 
-      spec[:interfaces].each do |network, address|
+      spec["interfaces"].each do |link|
 
         node.vm.network :private_network,
-          ip: address,
+          ip: link["ip"],
+          netmask: IPAddr.new("255.255.255.255").mask(link["prefix"]).to_s,
           auto_config: false,
-          libvirt__network_name: networks[network],
+          libvirt__network_name: link["network"],
           libvirt__forward_mode: "veryisolated",
           libvirt__dhcp_enabled: false
 

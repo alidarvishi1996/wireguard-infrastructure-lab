@@ -7,26 +7,23 @@
     - name: Require all declared SSH aliases and reject address collisions
       ansible.builtin.assert:
         that:
-          - groups.wireguard_gateways == ["gateway"] and groups.wireguard_clients | length > 0
+          - groups.wireguard_gateways == ["gateway"]
           - groups.all | sort == lab_hosts | sort
           - ansible_play_hosts_all | sort == lab_hosts | sort
           - groups.routers == ['router'] and groups.gateways == ['gateway']
-          - groups.clients | reject("match", "^client-[a-z0-9-]+$") | list | length == 0
+          - groups.get("clients", []) | reject("match", "^client-[a-z0-9-]+$") | list | length == 0
           - ansible_connection == 'ssh'
           - ansible_host | default(inventory_hostname) == inventory_hostname
           - inventory_hostname in lab_hosts
           - addresses | unique | length == addresses | length
           - network_interfaces | map(attribute='name') | list == expected_names
-          - network_interfaces | map(attribute='network') | list == expected_networks.get(inventory_hostname, ["wglab-home"])
+          - network_interfaces | map(attribute='network') | list == expected_links
           - nat_enabled == (inventory_hostname == 'router')
         fail_msg: Check inventory, SSH transport, duplicate IPs and interface layout. Do not limit the lab.
       vars:
         addresses: "{{ lab_hosts | map('extract', hostvars, 'network_interfaces') | flatten
           | map(attribute='addresses') | flatten | map('split', '/') | map('first') | list }}"
-        expected_names: "{{ ['ens6', 'ens7', 'ens8'][:network_interfaces | length] }}"
-        expected_networks:
-          router: [wglab-home, wglab-wan]
-          gateway: [wglab-wan, wglab-private1, wglab-private2]
+        expected_names: "{{ range(6, 6 + network_interfaces | length) | map('string') | map('regex_replace', '^', 'ens') | list }}"
 
     - name: Read MACs from the project domain via the controller
       ansible.builtin.set_fact:
@@ -54,8 +51,8 @@
           - item.name in ansible_facts.interfaces
           - ansible_facts[item.name].macaddress == domain_macs[item.network]
           - item.addresses | length > 0
-          - item.routes | default([]) | map(attribute='to') | difference([lab_wan]) | length == 0
-          - inventory_hostname in groups.clients or not (item.routes | default([]))
+          - item.routes | default([]) | map(attribute='to') | difference([wireguard_network if inventory_hostname in groups.web_servers else lab_wan]) | length == 0
+          - inventory_hostname in groups.get("clients", []) + groups.web_servers or not (item.routes | default([]))
         fail_msg: Inspect virsh domiflist and guest ip link before proceeding.
       loop: "{{ network_interfaces }}"
 
@@ -74,15 +71,10 @@
     - name: Restrict the tunnel to the approved lab endpoints
       ansible.builtin.assert:
         that:
-          - groups.wireguard_nodes | sort == (groups.wireguard_clients + groups.wireguard_gateways) | sort
+          - groups.wireguard_nodes | sort == (groups.get("wireguard_clients", []) + groups.wireguard_gateways) | sort
           - groups.wireguard_gateways == ['gateway']
-          - groups.wireguard_clients | difference(groups.clients) | length == 0
-          - wireguard_network == '10.250.30.0/24'
-          - wireguard_endpoint_ip == "10.250.20.10"
-          - wireguard_nat_ip == "10.250.20.20"
-          - wireguard_next_hop == "10.250.10.1"
-          - wireguard_underlay_device == "ens6" and wireguard_management_device == "ens5"
-          - wireguard_enabled is boolean and (wireguard_enabled or inventory_hostname in groups.clients)
+          - groups.get("wireguard_clients", []) | difference(groups.get("clients", [])) | length == 0
+          - wireguard_enabled is boolean and (wireguard_enabled or inventory_hostname in groups.get("clients", []))
           - wireguard_interface is match('^wg[0-9]{1,12}$')
         fail_msg: Check the peer groups, interface and tunnel prefix.
       when: inventory_hostname in groups.wireguard_nodes

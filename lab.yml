@@ -1,0 +1,37 @@
+networks:
+  home: {cidr: 10.250.10.0/24, bridge: wglab-home, router: 10.250.10.1}
+  wan: {cidr: 10.250.20.0/24, bridge: wglab-wan, router: 10.250.20.20, gateway: 10.250.20.10, device: ens6}
+  vpn: {cidr: 172.16.30.0/24, gateway: 172.16.30.1, device: wg0}
+  private_web: {cidr: 10.250.40.0/24, bridge: wglab-private1, gateway: 10.250.40.10, device: ens7}
+  private_backend: {cidr: 10.250.50.0/24, bridge: wglab-private2, gateway: 10.250.50.10, device: ens8}
+wireguard:
+  port: 41194
+  keepalive: 25
+  revoked_keys: []
+clients:
+  client-admin:
+    enabled: true
+    home: 10.250.10.10
+    vpn: 172.16.30.6
+    groups: [admins, web_users]
+  client-dev:
+    enabled: true
+    home: 10.250.10.20
+    vpn: 172.16.30.100
+    groups: [developers, web_users]
+
+access_groups: [admins, developers, web_users]
+services:
+  web:
+    enabled: true
+    host: frontier
+    network: private_web
+    address: 10.250.40.20
+    type: nginx
+    ports: [80]
+policies:
+  - {name: web-http, enabled: true, group: web_users, destination: web, protocol: tcp, ports: [80]}
+  - {name: admin-ping, enabled: true, group: admins, destination: web, protocol: icmp, types: [echo-request]}
+peer_policies:
+  - {name: admin-dev, enabled: true, clients: [client-admin, client-dev]}
+future_backend: 10.250.50.20
