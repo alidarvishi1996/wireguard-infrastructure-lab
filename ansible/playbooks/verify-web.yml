@@ -1,0 +1,5 @@
+- name: Validate guest identity
+  ansible.builtin.import_playbook: preflight.yml
+
+- name: Verify the service access matrix
+  ansible.builtin.import_playbook: access.yml

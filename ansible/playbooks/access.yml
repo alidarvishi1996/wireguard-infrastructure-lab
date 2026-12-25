@@ -1,0 +1,63 @@
+- name: Verify private services and forwarding decisions
+  hosts: lab
+  strategy: linear
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  check_mode: false
+  tasks:
+    - name: Require guarded full inventory before probing
+      ansible.builtin.assert:
+        that:
+          - lab_validated | default(false)
+          - not focused
+          - ansible_connection == 'ssh'
+
+    - name: Verify the web server and return path
+      ansible.builtin.import_role:
+        name: web_server
+        tasks_from: verify
+      when: inventory_hostname in groups.web_servers
+
+    - name: Confirm live gateway authorization
+      ansible.builtin.import_role:
+        name: nftables
+        tasks_from: vpn-check
+      when: inventory_hostname in groups.gateways
+
+    - name: Record gateway counters before probes
+      ansible.builtin.command: nft -j list chain ip lab_vpn forward
+      changed_when: false
+      register: before_access
+      when: inventory_hostname in groups.gateways
+
+    - name: Exercise the computed matrix from each VPN client
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/probe.py') }}"]
+        stdin: "{{ {'tests': access_tests, 'source': wireguard_address.split('/')[0], 'dev': wireguard_interface} | to_json }}"
+      register: access_results
+      changed_when: false
+      when: inventory_hostname in groups.get('wireguard_clients', [])
+
+    - name: Confirm denial counters advanced on the gateway
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/probe.py') }}", counters]
+        stdin: "{{ {'before': before_access.stdout | from_json, 'results': reports} | to_json }}"
+      vars:
+        reports: "{{ groups.get('wireguard_clients', []) | map('extract', hostvars, 'access_results') | map(attribute='stdout') | map('from_json') | flatten }}"
+      changed_when: false
+      when: inventory_hostname in groups.gateways
+
+    - name: Correlate HTTP request IDs and original source addresses at Nginx
+      ansible.builtin.command:
+        argv: [grep, -F, "{{ item.trace }}", /var/log/nginx/lab-access.log]
+      loop: "{{ groups.get('wireguard_clients', []) | map('extract', hostvars, 'access_results') | map(attribute='stdout') | map('from_json') | flatten | selectattr('trace', 'defined') | list }}"
+      when: inventory_hostname == item.host
+      register: log_entry
+      failed_when: log_entry.rc != 0 or not log_entry.stdout.startswith(item.source ~ ' ')
+      changed_when: false
+
+    - name: Report measured service decisions
+      ansible.builtin.debug:
+        msg: "{{ access_results.stdout | from_json }}"
+      when: inventory_hostname in groups.get('wireguard_clients', [])
