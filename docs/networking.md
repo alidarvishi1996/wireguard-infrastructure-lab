@@ -77,3 +77,11 @@ traceroute -I -i ens6 10.250.20.10
 ```
 
 Match echo sequence numbers across captures. Compare the Ethernet addresses shown by `-e`, the numeric IP addresses shown by `-n`, and the TTL shown by `-vv`. Use Ctrl+C to stop each capture.
+
+## Routing to private services
+
+On admin, `ip route get 10.250.40.20` should select wg0 and preferred source 172.16.30.6. A service /32 wins over the management default. On frontier, `ip route get 172.16.30.6` should use the static VPN /24 via 10.250.40.10. Losing this route can leave the SYN visible while the reply follows management.
+
+On the router, use `conntrack -E -p udp` during tunnel initiation and `conntrack -L -p udp --dport 41194` afterwards. Compare original and reply tuples. The two clients can share one translated address while retaining distinct source ports. UDP mappings expire after inactivity. Keepalives refresh reachability. On gateway, `conntrack -L -p tcp --dport 80` instead shows the inner web flows. There is no second source translation.
+
+[Documentation index](README.md)

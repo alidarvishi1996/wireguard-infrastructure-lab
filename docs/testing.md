@@ -68,6 +68,16 @@ An empty diff indicates agreement for the data collected. Review lease and route
 
 ## Tunnel acceptance
 
-Full verification follows the WAN tests with the [WireGuard checks](wireguard.md#verification-and-persistence). Use `make wireguard-verify` from the repository root for the tunnel alone. Both paths require the complete four-host identity check.
+Full verification follows the WAN tests with the [WireGuard checks](wireguard.md#verification-and-persistence). Use `make wireguard-verify` from the repository root for the tunnel alone. Both paths require the complete selected-host identity check.
 
 The WAN test assigns consecutive payload sizes from 97 bytes by sorted client name. The tunnel test also observes each authorized source address at its destination. See [manual persistence tests](wireguard-multiple-peers.md#persistence-tests).
+
+## Service evidence and persistence
+
+Run `make test-web` after provisioning. The server must pass nginx -t, listener, service and return-route checks. Each HTTP probe binds wg0 and supplies a random request ID. The remote log must start with the expected client address. SSH denial requires a reachable server-side listener, a timed-out client socket and an incremented labeled gateway drop counter. Refusal fails. Unrouted denials are reported as skipped, never counted as firewall proof. A failed prerequisite stops dependent checks. Those checks were not executed. The Ansible recap includes per-host failures and skips.
+
+Run `make test-vpn` to generate traffic before checking handshake ages. Run `make provision` twice, then compare `systemctl show -p ActiveEnterTimestamp wg-quick@wg0` and public identities on VPN guests, equivalent nginx timestamps on frontier and gateway rule counters. Expect changed=0 on the second run when package caches remain current.
+
+For a maintenance window only, `make reboot-test CONFIRM=reload` reloads one selected guest at a time and runs make verify before proceeding. No configuration is applied between reload and verification. A separate manual cycle is `vagrant halt frontier`, `vagrant up frontier --provider=libvirt`, then `make verify`.
+
+[Documentation index](README.md)

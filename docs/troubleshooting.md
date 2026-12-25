@@ -59,3 +59,9 @@ If the client reaches the router but cannot reach the gateway, check route selec
 ## WireGuard
 
 For service ownership, key conflicts, UDP captures, stale handshakes and rollback, follow the [tunnel recovery procedure](wireguard.md#diagnosis-and-recovery). Do not share private key files or unredacted configuration.
+
+## Trace a web failure
+
+On admin run `curl --noproxy '*' --interface wg0 -v --max-time 5 http://10.250.40.20/`. Check `ip route get 10.250.40.20` first. On gateway compare `tcpdump -pni wg0 host 10.250.40.20` with `tcpdump -pni ens7 host 10.250.40.20`. Only the former seeing packets suggests a routing or forward decision. On frontier, inspect `journalctl -b -u nginx`, the access log and return route. An immediate refusal suggests a listener problem. A timeout alone cannot locate a drop.
+
+[Documentation index](README.md)

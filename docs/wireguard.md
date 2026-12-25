@@ -1,16 +1,16 @@
 # WireGuard over a simulated home NAT
 
-The tunnel terminates on the gateway. It grants no route to either private network. The home router forwards the outer packets and applies its existing masquerade rule. Clients have forwarding disabled. The gateway routes approved pairs according to the [multi-peer policy](wireguard-multiple-peers.md). Management DHCP, DNS and default routes stay unchanged.
+The tunnel terminates on the gateway. Policy grants selected private service routes. The home router forwards the outer packets and applies its existing masquerade rule. Clients have forwarding disabled. The gateway routes approved pairs according to the [multi-peer policy](wireguard-multiple-peers.md). Management DHCP, DNS and default routes stay unchanged.
 
 | Guest | Interface | Tunnel address | Peer AllowedIPs | UDP behavior |
 | --- | --- | --- | --- | --- |
-| gateway | wg0 | 10.250.30.1/24 | One /32 per client | Listen on 41194 and learn the return endpoint |
-| client-admin | wg0 | 10.250.30.6/32 | 10.250.30.1/32, 10.250.30.100/32 | Dynamic source port, endpoint 10.250.20.10:41194, keepalive 25 s |
-| client-dev | wg0 | 10.250.30.100/32 | 10.250.30.1/32, 10.250.30.6/32 | Dynamic source port, same WAN endpoint, keepalive 25 s |
+| gateway | wg0 | 172.16.30.1/24 | One /32 per client | Listen on 41194 and learn the return endpoint |
+| client-admin | wg0 | 172.16.30.6/32 | 172.16.30.1/32, 172.16.30.100/32, 10.250.40.20/32 | Dynamic source port, endpoint 10.250.20.10:41194, keepalive 25 s |
+| client-dev | wg0 | 172.16.30.100/32 | 172.16.30.1/32, 172.16.30.6/32, 10.250.40.20/32 | Dynamic source port, same WAN endpoint, keepalive 25 s |
 
 ```mermaid
 flowchart LR
-  A["client-admin wg0<br/>10.250.30.6"] -. "Encrypted tunnel" .-> G["gateway wg0<br/>10.250.30.1"]
+  A["client-admin wg0<br/>172.16.30.6"] -. "Encrypted tunnel" .-> G["gateway wg0<br/>172.16.30.1"]
   A --> C["ens6 10.250.10.10"]
   C --> R["router LAN 10.250.10.1"]
   R --> N["SNAT 10.250.20.20"]
@@ -20,7 +20,7 @@ flowchart LR
 
 ## Two routing decisions
 
-Linux chooses a device using its routing tables. On the client, wg-quick installs the host route for 10.250.30.1 through wg0. Netplan already routes 10.250.20.10 via 10.250.10.1 on ens6. Keeping the outer destination off the tunnel avoids recursion.
+Linux chooses a device using its routing tables. On the client, wg-quick installs the host route for 172.16.30.1 through wg0. Netplan already routes 10.250.20.10 via 10.250.10.1 on ens6. Keeping the outer destination off the tunnel avoids recursion.
 
 WireGuard then selects a peer by matching the inner destination against AllowedIPs. On reception the authenticated peer must also be authorized for the inner source. A connected /24 on the gateway does not authorize the entire subnet as a peer.
 
@@ -29,11 +29,13 @@ sequenceDiagram
   participant C as client-admin
   participant R as router
   participant G as gateway
+  Note over C: Linux selects wg0 and AllowedIPs selects the gateway
   C->>R: Initiate handshake to WAN port 41194
   R->>G: Translate source to 10.250.20.20 and a mapped UDP port
   G-->>R: Authenticate peer and reply to learned endpoint
   R-->>C: Reverse the NAT mapping
-  C->>G: Encrypted IP packet carrying ICMP to 10.250.30.1
+  C->>R: Keepalive refreshes NAT when idle
+  C->>G: Encrypted IP packet carrying ICMP to 172.16.30.1
   G-->>C: Encrypted echo reply
 ```
 
@@ -63,7 +65,7 @@ wg manages WireGuard peers and cryptographic parameters. wg-quick adds Linux add
 
 ## Deployment
 
-For a fresh lab, provision only the four named guests in the [main guide](../README.md#provision-a-new-lab), install the collection dependencies, and run `make configure` and `make verify` from the repository root. Make refreshes SSH before each target. For an existing working underlay use the commands below.
+For a fresh lab, follow the [quick start](../README.md#quick-start), install the collection dependencies, and run `make configure` and `make verify` from the repository root. Make refreshes SSH before each target. For an existing working underlay use the commands below.
 
 ```bash
 make wireguard-check
@@ -111,9 +113,9 @@ journalctl -u wg-quick@wg0 -b
 On client-admin compare the inner and outer paths. Capture on wg0 to see ICMP and on ens6 to see encrypted UDP.
 
 ```bash
-ip route get 10.250.30.1
+ip route get 172.16.30.1
 ip route get 10.250.20.10
-ping -I wg0 -c 3 10.250.30.1
+ping -I wg0 -c 3 172.16.30.1
 tcpdump -pni wg0 icmp
 tcpdump -pni ens6 udp port 41194
 ```
@@ -127,3 +129,5 @@ An activation failure triggers a per-guest attempt to restore the previous file 
 ## Peer management
 
 See [Multi-peer WireGuard](wireguard-multiple-peers.md) for onboarding and revocation. Consult the [role inputs](../ansible/roles/wireguard/README.md), [WireGuard Quick Start](https://www.wireguard.com/quickstart/) and [wg manual](https://man7.org/linux/man-pages/man8/wg.8.html).
+
+Authenticated packets can update a peer endpoint after roaming. The public key remains the identity. [Documentation index](README.md)
