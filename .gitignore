@@ -52,3 +52,10 @@ wg*.conf*
 *.private
 *.psk
 wireguard-exports/
+
+# Local validation and runtime output
+reports/
+.rendered/
+.fact-cache/
+*.local.yml
+*.local.yaml
