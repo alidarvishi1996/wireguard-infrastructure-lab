@@ -16,4 +16,4 @@ Use the [guarded playbooks](../../../docs/wireguard.md) from the project root th
 
 Preflight imports `tasks/validate.yml`. The main tasks install tools, prepare identities, plan all peers, activate gateways before clients, and test the tunnel. The template contains only a key placeholder and public configuration. The guest helper handles file creation, namespace validation and service rollback in one process so no secret or backup travels through Ansible. Activation is synchronous to keep the previous configuration available for recovery.
 
-The group enables VPN membership. Per-client `wireguard_allow_inter_peer` defaults to false. Only the gateway declares a listen port. The shared keepalive is `wireguard_persistent_keepalive`. See [peer lifecycle](../../../docs/wireguard-multiple-peers.md) before changing `wireguard_revoked_keys`.
+Edit clients and peer_policies in [lab.yml](../../../lab.yml). Focused onboarding reads managed public identities from the gateway and never generates keys for absent clients. See the [lifecycle guide](../../../docs/wireguard-multiple-peers.md).

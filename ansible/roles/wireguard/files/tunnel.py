@@ -31,7 +31,6 @@ def discover(spec):
     require(len(hubs) == 1, 'Expected exactly one enabled gateway')
     hub = hubs[0]
     clients = [h for h in nodes if h != hub]
-    require(clients, 'At least one enabled client is required')
     require(isinstance(spec['revoked'], list) and all(
         re.fullmatch(r'[A-Za-z0-9+/]{43}=', key) for key in spec['revoked']),
         'Revocations must list exact public keys')
@@ -47,9 +46,9 @@ def discover(spec):
     nodes[hub]['peers'] = [dict(host=h, allowed_ips=[prefix(h)]) for h in clients]
     for name in clients:
         client = nodes[name]
-        targets = [h for h in clients if h != name and client['shared'] and nodes[h]['shared']]
+        targets = client.get('partners', [h for h in clients if h != name and client['shared'] and nodes[h]['shared']])
         client['targets'] = [prefix(h).split('/')[0] for h in targets]
-        client['peers'] = [dict(host=hub, allowed_ips=[prefix(hub)] + [prefix(h) for h in targets],
+        client['peers'] = [dict(host=hub, allowed_ips=[prefix(hub)] + [prefix(h) for h in targets] + client.get('services', []),
                                 endpoint=f"{spec['endpoint']}:{nodes[hub]['port']}",
                                 persistent_keepalive=client['keepalive'])]
     spec['nodes'] = nodes
@@ -76,7 +75,7 @@ def validate(spec):
             require(port is None, 'Client port must be dynamic')
         seen = set()
         prefixes = []
-        require(node['peers'], 'No peers specified')
+        require(node['gateway'] or node['peers'], 'No peers specified')
         for peer in node['peers']:
             other = peer['host']
             require(other in nodes and other not in seen and
@@ -96,7 +95,10 @@ def validate(spec):
             require(f"{addresses[other].ip}/32" in peer['allowed_ips'], 'Missing peer host route')
             for item in peer['allowed_ips']:
                 prefix = IPv4Network(item)
-                require(prefix.prefixlen == 32 and str(prefix) == item and prefix.subnet_of(net) and local.ip not in prefix
+                internal = (not node['gateway'] and item in node.get('services', [])
+                            and any(prefix.subnet_of(IPv4Network(c)) for c in spec.get('private', [])))
+                require(str(prefix) == item and (internal or (prefix.prefixlen == 32 and prefix.subnet_of(net)))
+                        and local.ip not in prefix
                         and not any(prefix.overlaps(prev) for prev in prefixes),
                         'Unsafe or overlapping AllowedIPs')
                 prefixes.append(prefix)
@@ -265,12 +267,12 @@ def resolve(keys, declarations, own):
     return dict(zip(keys, declarations, strict=True))
 
 
-def protect_peers(old, live, desired, revoked):
+def protect_peers(old, live, desired, revoked, disabled=()):
     """Only retire unknown keys by exact consent or a managed host replacement."""
     require(not set(desired).intersection(revoked), 'Revoked key is still enabled')
     known = set(values(old, 'publickey')) | set(live)
     labels = re.findall(r'(?m)^# managed-peer: ([a-z0-9-]+)\nPublicKey = (\S+)$', old)
-    replacements = {key for name, key in labels if name in desired.values()}
+    replacements = {key for name, key in labels if name in desired.values() or name in disabled}
     require(not known.difference(desired, revoked, replacements),
             'Unexpected peer removal. Review wg show wg0 peers and wireguard_revoked_keys')
 
@@ -282,8 +284,9 @@ def route_delta(previous):
     actual = json.loads(run('ip', '-4', '-j', 'route', 'show', 'dev', dev))
     present = {str(IPv4Network(r['dst'])) for r in actual if r['dst'] != 'default'
                and 'gateway' not in r and r.get('protocol') != 'kernel'}
-    managed = {p for p in previous if p.endswith('/32')
-               and IPv4Network(p).subnet_of(IPv4Network(spec['network']))}
+    managed = {p for p in previous if '/' in p and
+               any(IPv4Network(p).subnet_of(IPv4Network(net))
+                   for net in [spec['network'], *spec.get('private', [])])}
     return routes - present, (managed & present) - routes
 
 
@@ -293,7 +296,7 @@ def reconcile(apply):
     running, boot = active(), enabled()
     require(not running or old, 'Active service lacks its configuration')
     live = allowed() if exists() else {}
-    protect_peers(old or '', live, {k: v['host'] for k, v in peers.items()}, spec['revoked'])
+    protect_peers(old or '', live, {k: v['host'] for k, v in peers.items()}, spec['revoked'], spec['disabled'])
     restart = not running or not exists() or not link_ready()
     previous = {p.strip() for line in values(old or '', 'allowedips') for p in line.split(',')}
     previous.update(set().union(*live.values()))
@@ -385,6 +388,11 @@ if __name__ == '__main__':
     lock = os.open(root, os.O_DIRECTORY)
     fcntl.flock(lock, fcntl.LOCK_EX)
     own, changed = identity(mode == 'keys')
+    if mode == 'known':
+        labels = re.findall(r'(?m)^# managed-peer: ([a-z0-9-]+)\nPublicKey = (\S+)$',
+                            config.read_text() if config.exists() else '')
+        print(json.dumps(dict(labels)))
+        sys.exit(0)
     if mode in ('keys', 'read'):
         print(json.dumps(dict(public=own, changed=changed)))
         sys.exit(0)

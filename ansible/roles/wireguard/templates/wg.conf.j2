@@ -8,7 +8,7 @@ ListenPort = {{ wireguard_listen_port }}
 
 [Peer]
 # managed-peer: {{ peer.host }}
-PublicKey = {{ hostvars[peer.host].wg_public }}
+PublicKey = {{ wg_public_map[peer.host] }}
 AllowedIPs = {{ peer.allowed_ips | join(', ') }}
 {% if peer.endpoint is defined %}
 Endpoint = {{ peer.endpoint }}

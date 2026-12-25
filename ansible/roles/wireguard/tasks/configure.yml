@@ -48,7 +48,7 @@
     argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", apply]
     stdin: "{{ wg_request | to_json }}"
   when:
-    - inventory_hostname in groups.wireguard_clients
+    - inventory_hostname in groups.get("wireguard_clients", [])
     - wg_plan.stdout == 'pending'
   register: wg_apply
   no_log: true

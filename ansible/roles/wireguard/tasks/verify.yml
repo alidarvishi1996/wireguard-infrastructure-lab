@@ -2,7 +2,7 @@
   ansible.builtin.command:
     argv: [ping, "-4", -I, "{{ wireguard_interface }}", -c, "2", -W, "3", "{{ hostvars[item.host].wireguard_address.split('/')[0] }}"]
   loop: "{{ wireguard_peers }}"
-  when: inventory_hostname in groups.wireguard_clients
+  when: inventory_hostname in groups.get('wireguard_clients', [])
   register: wg_outbound
   retries: 4
   delay: 2

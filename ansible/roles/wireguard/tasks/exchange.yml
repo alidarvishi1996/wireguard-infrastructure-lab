@@ -2,13 +2,27 @@
   ansible.builtin.set_fact:
     wg_public: "{{ (wg_identity.stdout | from_json).public }}"
 
+- name: Read previously managed public identities for offline spokes
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', 'tunnel.py') }}", known]
+    stdin: "{{ wg_spec | to_json }}"
+  register: wg_known
+  changed_when: false
+  when: inventory_hostname in groups.wireguard_gateways
+
+- name: Prefer live public keys over gateway records
+  ansible.builtin.set_fact:
+    wg_public_map: "{{ saved | combine(dict(groups.wireguard_nodes | zip(groups.wireguard_nodes | map('extract', hostvars, 'wg_public')))) }}"
+  vars:
+    saved: "{{ hostvars[groups.wireguard_gateways[0]].wg_known.stdout | from_json }}"
+
 - name: Require distinct identities before preparing either configuration
   ansible.builtin.assert:
     that:
-      - identities | unique | length == wg_members | length
+      - identities | unique(case_sensitive=true) | length == wg_members | length
       - identities | select('match', '^[A-Za-z0-9+/]{43}=$') | list | length == identities | length
   vars:
-    identities: "{{ wg_members | map('extract', hostvars, 'wg_public') | list }}"
+    identities: "{{ wg_members | map('extract', wg_public_map) | list }}"
 
 - name: Resolve peer identities in the public configuration
   ansible.builtin.set_fact:

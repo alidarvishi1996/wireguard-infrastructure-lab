@@ -19,4 +19,4 @@
     state: present
     cache_valid_time: 3600
   vars:
-    tools: [iproute2, iputils-ping, tcpdump, dnsutils, curl, vim, ethtool]
+    tools: [iproute2, iputils-ping, curl, vim, ethtool]

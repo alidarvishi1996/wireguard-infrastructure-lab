@@ -1,26 +1,17 @@
-- name: Collect public topology data
-  ansible.builtin.set_fact:
-    wg_node:
-      interface: "{{ wireguard_interface }}"
-      address: "{{ wireguard_address | default(none) }}"
-      port: "{{ wireguard_listen_port | default(none) }}"
-      enabled: "{{ wireguard_enabled }}"
-      shared: "{{ wireguard_allow_inter_peer | default(false) }}"
-      keepalive: "{{ wireguard_persistent_keepalive }}"
-      gateway: "{{ inventory_hostname in groups.wireguard_gateways }}"
-
 - name: Build a common view after every peer has reported
   ansible.builtin.set_fact:
     wg_spec:
       name: "{{ inventory_hostname }}"
       home: "{{ lab_home }}"
       network: "{{ wireguard_network }}"
-      nodes: "{{ dict(groups.wireguard_nodes | zip(groups.wireguard_nodes | map('extract', hostvars, 'wg_node'))) }}"
+      nodes: "{{ wg_nodes }}"
       endpoint: "{{ wireguard_endpoint_ip }}"
       device: "{{ wireguard_underlay_device }}"
       management: "{{ wireguard_management_device }}"
       via: "{{ wireguard_next_hop }}"
       nat: "{{ wireguard_nat_ip }}"
+      private: "{{ private_prefixes }}"
+      disabled: "{{ disabled_clients }}"
       age: "{{ wireguard_handshake_age }}"
       revoked: "{{ wireguard_revoked_keys }}"
 
